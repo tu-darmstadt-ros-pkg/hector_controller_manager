@@ -126,7 +126,7 @@ private:
 
 struct StartupSwitch
 {
-  /// What the switch activates, empty if it did not run.
+  /// What the switch activates or restarts, empty if it did not run.
   core::Names selected;
   Response response;
 };

@@ -342,6 +342,18 @@ TEST_P(Autostart, a_hardware_reactivation_while_engaged_restores_only_the_broadc
     << log.text();
 }
 
+// Like athena's flippers, which come up after the broadcaster started without them
+TEST_P(Autostart, a_running_broadcaster_restarts_for_hardware_that_came_up)
+{
+  ASSERT_TRUE(started());
+  ASSERT_TRUE(fault_base());
+  ASSERT_TRUE(switch_controllers(*cm_, {"jsb"}, {})->ok);
+  const testing::LogCapture log;
+  ASSERT_TRUE(activate_hardware("base"));
+  EXPECT_TRUE(eventually([&] { return log.contains("Startup restarts 'jsb'"); })) << log.text();
+  EXPECT_TRUE(eventually([&] { return active("jsb"); }));
+}
+
 INSTANTIATE_TEST_SUITE_P(ExecutorThreads, Autostart, ::testing::Values(2));
 
 /// base_vel is protected, so the initial startup starts it also while engaged.
@@ -498,6 +510,20 @@ TEST_P(AutostartOnce, requests_during_a_slow_on_error_do_not_use_up_the_autostar
     << "precondition: it gave way, log:\n"
     << log.text();
   EXPECT_FALSE(log.contains("Autostart gave up"));
+}
+
+// arm stays down after the last attempt, the controllers of base must not wait for it
+TEST_P(AutostartOnce, hardware_that_stays_down_leaves_out_only_its_controllers)
+{
+  ASSERT_TRUE(started());
+  ASSERT_TRUE(fault_hardware("arm"));
+  cm_test_suite::faults().arm(
+    hardware_target("arm"), cm_test_suite::Hook::Activate, cm_test_suite::Fault::Error);
+  const testing::LogCapture log;
+  release();
+  EXPECT_TRUE(eventually([&] { return active("base_vel") && active("jsb"); })) << log.text();
+  EXPECT_FALSE(active("arm_pos"));
+  EXPECT_TRUE(log.contains("Autostart gave up on the hardware")) << log.text();
 }
 
 INSTANTIATE_TEST_SUITE_P(ExecutorThreads, AutostartOnce, ::testing::Values(2));

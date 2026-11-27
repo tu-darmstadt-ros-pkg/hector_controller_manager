@@ -862,12 +862,18 @@ StartupSwitch Supervisor::startup_switch(
       {
         RCLCPP_WARN(logger_, "Startup skips %s", entry.c_str());
       }
-      selected = selection.activate;
+      if (!selection.restart.empty())
+      {
+        RCLCPP_INFO(
+          logger_, "Startup restarts %s to read the states of hardware that came up",
+          core::text(selection.restart).c_str());
+      }
+      selected = core::merged(selection.activate, selection.restart);
       if (selected.empty())
       {
         return Response{true, ""};
       }
-      return do_switch({selected, {}, core::Strictness::Auto}, deadline);
+      return do_switch({selected, selection.restart, core::Strictness::Auto}, deadline);
     },
     timeout);
   return result;
