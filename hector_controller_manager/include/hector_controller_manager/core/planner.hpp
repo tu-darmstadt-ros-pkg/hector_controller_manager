@@ -67,6 +67,9 @@ std::variant<SwitchPlan, Rejection> plan_switch(
 /// provider cannot start.
 std::variant<Names, Rejection> auto_start_set(const Model & model, const std::string & controller);
 
+/// It only reads and takes the states it can get, like a joint state broadcaster.
+bool best_effort_reader(const Controller & controller);
+
 struct StartupSelection
 {
   Names activate;

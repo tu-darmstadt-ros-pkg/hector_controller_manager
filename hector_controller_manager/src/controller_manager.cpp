@@ -303,6 +303,10 @@ SupervisorConfig ControllerManager::read_parameters(
   {
     parameter<std::vector<std::string>>(*this, name, {});
   }
+  for (const auto & name : string_list(*this, "startup.controllers_active"))
+  {
+    config.startup_controllers.insert(name);
+  }
   return config;
 }
 

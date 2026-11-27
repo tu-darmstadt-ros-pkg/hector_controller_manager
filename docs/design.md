@@ -259,7 +259,11 @@ but never read while it is written.
   state request raises a faulted component again. An activation by that request that brings the
   component up from not active or faulted runs the startup switch of the autostart on release, so
   only that request and a release bring the startup set back. The answer of the request waits for
-  that switch, its `ok` reports the hardware only. A request in the short window between an RT
+  that switch, its `ok` reports the hardware only. One exception keeps the joint states of the
+  rest of the robot: a startup controller that only reads and has best effort states, like a joint
+  state broadcaster, that a hardware fault stopped is started again without that hardware by a
+  STRICT switch once the model settled. It commands nothing, and STRICT starts no provider for it.
+  A request in the short window between an RT
   fault and its absorption answers ok without restoring the startup set. The supervisor selects the
   startup set (`select_startup`) from its model once it reconciled the stops RT made meanwhile, so
   a supervisor busy past the cooldown does not leave out a controller that a short engage stopped.

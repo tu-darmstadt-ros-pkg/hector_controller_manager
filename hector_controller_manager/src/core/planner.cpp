@@ -335,6 +335,11 @@ std::variant<Names, Rejection> auto_start_set(const Model & model, const std::st
   return start;
 }
 
+bool best_effort_reader(const Controller & controller)
+{
+  return controller.interfaces.best_effort_states && controller.interfaces.command.empty();
+}
+
 namespace
 {
 /// A running pure reader whose best effort states resolve to some it does not hold, like a joint
@@ -344,7 +349,7 @@ bool reads_more_states(
   const Names & running)
 {
   const auto & controller = model.controllers.at(name);
-  if (!controller.interfaces.best_effort_states || !controller.interfaces.command.empty())
+  if (!best_effort_reader(controller))
   {
     return false;
   }

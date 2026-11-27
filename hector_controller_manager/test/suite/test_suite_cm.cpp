@@ -311,6 +311,7 @@ int main(int argc, char ** argv)
   capabilities.force_auto_switch = true;
   capabilities.recover_hardware = true;
   capabilities.startup = true;
+  capabilities.restart_readers_after_fault = true;
   cm_test_suite::register_suite(
     "Hector", capabilities,
     [](const cm_test_suite::CmConfig & config) { return std::make_unique<HectorCm>(config); });
