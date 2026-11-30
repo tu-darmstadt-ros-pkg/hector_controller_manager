@@ -495,6 +495,44 @@ TEST_F(ControllerManagerTest, the_statistics_give_execution_times_in_microsecond
   }
 }
 
+/// The time of the last update of StampingController.
+std::atomic<int64_t> stamp_ns{0};
+std::atomic<rcl_clock_type_t> stamp_clock{RCL_CLOCK_UNINITIALIZED};
+
+/// Keeps the time of its update, as a broadcaster stamps its messages with it.
+class StampingController : public testing::NoInterfaces<>
+{
+public:
+  controller_interface::return_type update(
+    const rclcpp::Time & time, const rclcpp::Duration &) override
+  {
+    stamp_clock = time.get_clock_type();
+    stamp_ns = time.nanoseconds();
+    return controller_interface::return_type::OK;
+  }
+};
+
+// Without sim time the loop passes the steady clock, which a subscriber would take for 1970
+TEST_F(ControllerManagerTest, controllers_get_ros_time_while_the_loop_runs_on_the_steady_clock)
+{
+  auto executor = std::make_shared<rclcpp::executors::SingleThreadedExecutor>();
+  rclcpp::NodeOptions options = get_cm_node_options();
+  options.parameter_overrides(
+    {{"robot_description", URDF},
+     {"stamping.type", std::string("test/Stamping")},
+     {"startup.controllers_loaded", std::vector<std::string>{"stamping"}},
+     {"startup.controllers_active", std::vector<std::string>{"stamping"}}});
+  auto cm = std::make_shared<FakeControllerManager<StampingController>>(
+    executor, "cm_stamping", "", options,
+    [](const hardware_interface::HardwareInfo &) { return std::make_unique<System>(); });
+  const Spinning spinning(executor, cm);
+  const testing::RtThread loop([&](const rclcpp::Time & time, const rclcpp::Duration & period)
+                               { testing::read_update_write(*cm, time, period); });
+  ASSERT_TRUE(eventually([] { return stamp_ns != 0; }, 10s));
+  EXPECT_EQ(stamp_clock, RCL_ROS_TIME);
+  EXPECT_LT(std::abs(cm->now().nanoseconds() - stamp_ns), 10'000'000'000);
+}
+
 /// The names in the statistics registry of `cm`, none if it has none.
 std::set<std::string> statistics_of(ControllerManager & cm)
 {
