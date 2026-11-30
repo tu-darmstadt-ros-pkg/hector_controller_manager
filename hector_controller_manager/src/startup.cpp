@@ -204,8 +204,9 @@ void Startup::run(uint64_t release)
     }
     if (attempt == settings_.attempts)
     {
+      // The startup switch skips the controllers of the hardware that stayed down
       RCLCPP_ERROR(logger_, "Autostart gave up on the hardware:%s", failures.c_str());
-      return;
+      break;
     }
     RCLCPP_WARN(logger_, "Autostart attempt %" PRId64 " failed:%s", attempt, failures.c_str());
   }

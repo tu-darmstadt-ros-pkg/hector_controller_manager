@@ -395,6 +395,11 @@ void Supervisor::run()
     {
       continue;
     }
+    else if (!readers_to_restart_.empty())
+    {
+      guarded("Restarting readers", [this] { restart_readers(); });
+      continue;
+    }
     else if (executor_.awaiting_quiescence())
     {
       executor_.wait_quiescent_or_ring(seen);
@@ -403,6 +408,36 @@ void Supervisor::run()
     {
       wake_.wait_until(seen, Clock::time_point::max());
     }
+  }
+}
+
+void Supervisor::restart_readers()
+{
+  const auto readers = std::exchange(readers_to_restart_, {});
+  const auto selection = core::select_startup(
+    model_, {readers.begin(), readers.end()}, true,
+    rt_loop_.estop() ? std::optional<std::string>(estop_cause()) : std::nullopt);
+  for (const auto & entry : selection.skipped)
+  {
+    RCLCPP_WARN(logger_, "Restarting readers skips %s", entry.c_str());
+  }
+  const auto start = core::intersection(selection.activate, readers);
+  if (start.empty())
+  {
+    return;
+  }
+  // STRICT, so it starts no provider that commands
+  const Response response =
+    do_switch({start, {}, core::Strictness::Strict}, Clock::now() + config_.default_timeout);
+  if (response.ok)
+  {
+    RCLCPP_INFO(
+      logger_, "Restarted %s without the hardware that failed", core::text(start).c_str());
+  }
+  else
+  {
+    RCLCPP_ERROR(
+      logger_, "Restarting %s failed: %s", core::text(start).c_str(), response.message.c_str());
   }
 }
 
@@ -513,6 +548,16 @@ std::string Supervisor::absorb()
       RCLCPP_ERROR(
         logger_, "Hardware '%s' failed, its controllers stopped: %s", name.c_str(), why.c_str());
       core::append_reason(hardware_failures, "Hardware '" + name + "' failed: " + why);
+      for (const auto & claimer :
+           core::claimers_holding(model_, core::InterfaceIndex(model_), name))
+      {
+        if (
+          config_.startup_controllers.count(claimer) &&
+          core::best_effort_reader(model_.controllers.at(claimer)))
+        {
+          readers_to_restart_.insert(claimer);
+        }
+      }
     }
     core::apply_failures(model_, desired_, failed, faulted);
     check_invariants();
@@ -832,7 +877,18 @@ Response Supervisor::switch_controllers(
   const core::SwitchRequest & request, Clock::duration timeout)
 {
   return submit(
-    [this, request](Clock::time_point deadline) { return do_switch(request, deadline); }, timeout);
+    [this, request](Clock::time_point deadline)
+    {
+      Response response = do_switch(request, deadline);
+      // A fault during the switch must not bring back a reader the operator stopped
+      if (response.ok)
+      {
+        readers_to_restart_ =
+          core::without(readers_to_restart_, core::without(request.deactivate, request.activate));
+      }
+      return response;
+    },
+    timeout);
 }
 
 Response Supervisor::set_hardware_state(
@@ -862,12 +918,18 @@ StartupSwitch Supervisor::startup_switch(
       {
         RCLCPP_WARN(logger_, "Startup skips %s", entry.c_str());
       }
-      selected = selection.activate;
+      if (!selection.restart.empty())
+      {
+        RCLCPP_INFO(
+          logger_, "Startup restarts %s to read the states of hardware that came up",
+          core::text(selection.restart).c_str());
+      }
+      selected = core::merged(selection.activate, selection.restart);
       if (selected.empty())
       {
         return Response{true, ""};
       }
-      return do_switch({selected, {}, core::Strictness::Auto}, deadline);
+      return do_switch({selected, selection.restart, core::Strictness::Auto}, deadline);
     },
     timeout);
   return result;

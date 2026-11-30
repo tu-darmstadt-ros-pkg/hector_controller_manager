@@ -93,8 +93,12 @@ protected:
     return eventually([&] { return hardware_state_of(*cm_, name) == "unconfigured"; });
   }
 
-  /// Faults base, which stops base_vel and jsb.
-  bool fault_base() { return fault_hardware("base") && !active("base_vel") && !active("jsb"); }
+  /// Faults base, which stops base_vel, and waits until jsb runs again without base.
+  bool fault_base()
+  {
+    return fault_hardware("base") && !active("base_vel") &&
+           eventually([&] { return active("jsb"); });
+  }
 
   /// Releases and waits until the startup set runs.
   bool started_and_released()
@@ -328,18 +332,42 @@ TEST_P(Autostart, a_partial_hardware_recovery_restores_what_its_hardware_allows)
     << log.text();
 }
 
-// The latch still keeps the command claimers off, the broadcaster comes back
+// The latch still keeps the command claimers off, the broadcaster comes back with base
 TEST_P(Autostart, a_hardware_reactivation_while_engaged_restores_only_the_broadcaster)
 {
   ASSERT_TRUE(started());
   ASSERT_TRUE(fault_base());
   const testing::LogCapture log;
   ASSERT_TRUE(activate_hardware("base"));
+  EXPECT_TRUE(eventually([&] { return log.contains("Startup restarts 'jsb'"); })) << log.text();
   EXPECT_TRUE(eventually([&] { return active("jsb"); }));
   EXPECT_FALSE(active("base_vel"));
   EXPECT_TRUE(log.contains(
     "Startup skips 'base_vel' (e-stop engaged by '" + topic("a") + "', it sent no message yet)"))
     << log.text();
+}
+
+// Like a hard e-stop that cuts the flippers, the arm joints must keep their joint states
+TEST_P(Autostart, a_hardware_fault_restarts_the_broadcaster_without_that_hardware)
+{
+  ASSERT_TRUE(started());
+  const testing::LogCapture log;
+  ASSERT_TRUE(fault_hardware("base"));
+  EXPECT_TRUE(eventually([&] { return log.contains("Restarted 'jsb' without the hardware"); }))
+    << log.text();
+  EXPECT_TRUE(eventually([&] { return active("jsb"); }));
+  EXPECT_FALSE(active("base_vel"));
+}
+
+// Like athena's flippers, which come up after the broadcaster started without them
+TEST_P(Autostart, a_running_broadcaster_restarts_for_hardware_that_came_up)
+{
+  ASSERT_TRUE(started());
+  ASSERT_TRUE(fault_base());
+  const testing::LogCapture log;
+  ASSERT_TRUE(activate_hardware("base"));
+  EXPECT_TRUE(eventually([&] { return log.contains("Startup restarts 'jsb'"); })) << log.text();
+  EXPECT_TRUE(eventually([&] { return active("jsb"); }));
 }
 
 INSTANTIATE_TEST_SUITE_P(ExecutorThreads, Autostart, ::testing::Values(2));
@@ -372,6 +400,26 @@ TEST_P(AutostartProtected, a_release_does_not_restore_a_protected_controller)
 }
 
 INSTANTIATE_TEST_SUITE_P(ExecutorThreads, AutostartProtected, ::testing::Values(2));
+
+/// jsb is no startup controller, the operator starts it.
+class AutostartOperatorBroadcaster : public Autostart
+{
+protected:
+  std::vector<std::string> startup_active() const override { return {"base_vel", "arm_pos"}; }
+};
+
+// Only the startup set comes back without an explicit request
+TEST_P(AutostartOperatorBroadcaster, a_hardware_fault_leaves_a_broadcaster_the_operator_started)
+{
+  ASSERT_TRUE(eventually([&] { return switch_controllers(*cm_, {"jsb"}, {})->ok; }));
+  const testing::LogCapture log;
+  ASSERT_TRUE(fault_hardware("base"));
+  ASSERT_TRUE(eventually([&] { return !active("jsb"); }));
+  EXPECT_FALSE(eventually([&] { return active("jsb"); }, std::chrono::milliseconds(500)))
+    << log.text();
+}
+
+INSTANTIATE_TEST_SUITE_P(ExecutorThreads, AutostartOperatorBroadcaster, ::testing::Values(2));
 
 /// imu starts inactive and the startup names base active.
 class AutostartHardwareTargets : public Autostart
@@ -498,6 +546,20 @@ TEST_P(AutostartOnce, requests_during_a_slow_on_error_do_not_use_up_the_autostar
     << "precondition: it gave way, log:\n"
     << log.text();
   EXPECT_FALSE(log.contains("Autostart gave up"));
+}
+
+// arm stays down after the last attempt, the controllers of base must not wait for it
+TEST_P(AutostartOnce, hardware_that_stays_down_leaves_out_only_its_controllers)
+{
+  ASSERT_TRUE(started());
+  ASSERT_TRUE(fault_hardware("arm"));
+  cm_test_suite::faults().arm(
+    hardware_target("arm"), cm_test_suite::Hook::Activate, cm_test_suite::Fault::Error);
+  const testing::LogCapture log;
+  release();
+  EXPECT_TRUE(eventually([&] { return active("base_vel") && active("jsb"); })) << log.text();
+  EXPECT_FALSE(active("arm_pos"));
+  EXPECT_TRUE(log.contains("Autostart gave up on the hardware")) << log.text();
 }
 
 INSTANTIATE_TEST_SUITE_P(ExecutorThreads, AutostartOnce, ::testing::Values(2));

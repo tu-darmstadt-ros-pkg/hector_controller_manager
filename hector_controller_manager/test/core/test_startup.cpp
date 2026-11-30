@@ -14,12 +14,14 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <variant>
 #include <vector>
 
 #include "fixtures.hpp"
+#include "hector_controller_manager/core/names.hpp"
 #include "hector_controller_manager/core/planner.hpp"
 
 namespace hector_controller_manager::core
@@ -38,8 +40,9 @@ StartupSelection select(
   const std::optional<std::string> & estop_cause = std::nullopt)
 {
   auto selection = select_startup(model, wanted, restore, estop_cause);
-  const auto plan =
-    plan_switch(model, keep(model).hardware, {selection.activate, {}, Strictness::Auto});
+  const auto plan = plan_switch(
+    model, keep(model).hardware,
+    {merged(selection.activate, selection.restart), selection.restart, Strictness::Auto});
   if (const auto * rejection = std::get_if<Rejection>(&plan))
   {
     ADD_FAILURE() << "the switch of the selection is rejected: " << rejection->reason;
@@ -147,6 +150,41 @@ TEST(Startup, a_reader_of_a_state_interface_that_is_down_is_left_out)
   EXPECT_EQ(
     selection.skipped,
     Skipped{"'diff_drive' ('diff_drive' claims the unavailable state interface 'imu/yaw')"});
+}
+
+// Like athena's joint state broadcaster, started while the flippers were still down
+TEST(Startup, a_running_broadcaster_restarts_once_hardware_with_its_states_came_up)
+{
+  Model model = rig();
+  model.hardware.at("base").state = Lifecycle::Unconfigured;
+  switch_to(model, {"jsb"}, {});
+  ASSERT_EQ(
+    std::count(
+      model.controllers.at("jsb").claims.state.begin(),
+      model.controllers.at("jsb").claims.state.end(), "wl/position"),
+    0)
+    << "precondition: jsb started without base";
+  EXPECT_EQ(select(model, {"jsb"}, true).restart, Names{}) << "base is still down";
+  model.hardware.at("base").state = Lifecycle::Active;
+  const auto selection = select(model, {"jsb", "base_vel"}, true);
+  EXPECT_EQ(selection.restart, Names{"jsb"});
+  EXPECT_EQ(selection.activate, Names{"base_vel"});
+  switch_to(model, {"jsb"}, {"jsb"});
+  EXPECT_EQ(select(model, {"jsb"}, true).restart, Names{}) << "jsb holds all states now";
+}
+
+// A restart would interrupt its commands, and the latch would reject it while engaged
+TEST(Startup, a_running_best_effort_reader_with_commands_is_not_restarted)
+{
+  Model model;
+  testing::add_hardware(model, "arm", {"a1"}, {"position"}, {"a1/position"});
+  testing::add_hardware(model, "base", {"wl"}, {"velocity"}, {"wl/position"});
+  testing::add_controller(
+    model, {"teleop", false, {"a1/position"}, {"a1/position", "wl/position"}, {}, {}, true});
+  model.hardware.at("base").state = Lifecycle::Unconfigured;
+  switch_to(model, {"teleop"}, {});
+  model.hardware.at("base").state = Lifecycle::Active;
+  EXPECT_EQ(select(model, {"teleop"}, true).restart, Names{});
 }
 
 TEST(Startup, a_controller_that_cannot_be_activated_is_left_out_with_the_reason)

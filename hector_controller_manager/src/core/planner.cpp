@@ -335,6 +335,37 @@ std::variant<Names, Rejection> auto_start_set(const Model & model, const std::st
   return start;
 }
 
+bool best_effort_reader(const Controller & controller)
+{
+  return controller.interfaces.best_effort_states && controller.interfaces.command.empty();
+}
+
+namespace
+{
+/// A running pure reader whose best effort states resolve to some it does not hold, like a joint
+/// state broadcaster started while a component was down.
+bool reads_more_states(
+  const Model & model, const InterfaceIndex & index, const std::string & name,
+  const Names & running)
+{
+  const auto & controller = model.controllers.at(name);
+  if (!best_effort_reader(controller))
+  {
+    return false;
+  }
+  const auto resolved = resolve_claims(model, index, name, running);
+  const auto * claims = std::get_if<Claims>(&resolved);
+  if (!claims)
+  {
+    return false;
+  }
+  const auto & held = controller.claims.state;
+  return std::any_of(
+    claims->state.begin(), claims->state.end(), [&](const std::string & interface)
+    { return std::find(held.begin(), held.end(), interface) == held.end(); });
+}
+}  // namespace
+
 StartupSelection select_startup(
   const Model & model, const std::vector<std::string> & wanted, bool restore,
   const std::optional<std::string> & estop_cause)
@@ -390,6 +421,10 @@ StartupSelection select_startup(
     // A quarantined one may still hang in its stop, it is skipped with the reason
     if (it->second.state == Lifecycle::Active && !it->second.quarantined)
     {
+      if (reads_more_states(model, index, name, running))
+      {
+        selection.restart.insert(name);
+      }
       continue;
     }
     if (const auto reason = skip_reason(name))

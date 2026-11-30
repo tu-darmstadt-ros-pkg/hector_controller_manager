@@ -82,6 +82,9 @@ struct SupervisorConfig
   std::map<std::string, joint_limits::JointLimits> limit_parameters;
   /// What the control loop and the async owners ask of the kernel, tests replace it.
   runtime::Scheduler scheduler;
+  /// The startup controllers. A best effort reader of them that a hardware fault stopped starts
+  /// again without that hardware.
+  std::set<std::string> startup_controllers;
 };
 
 struct ControllerStatus
@@ -126,7 +129,7 @@ private:
 
 struct StartupSwitch
 {
-  /// What the switch activates, empty if it did not run.
+  /// What the switch activates or restarts, empty if it did not run.
   core::Names selected;
   Response response;
 };
@@ -209,6 +212,8 @@ private:
   void run();
   /// Returns why hardware faulted, for the answer of a request.
   std::string absorb();
+  /// Starts the readers a hardware fault stopped, without the faulted hardware.
+  void restart_readers();
   /// How the failure closure reached a controller it stopped in this activation.
   std::string stop_cause(const std::string & name, uint64_t activation) const;
   /// A mode switch given up on faults its component, so no deadline cuts a started one short.
@@ -265,6 +270,8 @@ private:
   core::Desired desired_;
   /// The last stop cause of each controller, with the activation it stopped in.
   std::map<std::string, std::pair<uint64_t, std::string>> stop_causes_;
+  /// Startup readers a hardware fault stopped, started again once the model settled.
+  core::Names readers_to_restart_;
   Entities entities_;
   bool initialized_ = false;
   bool shut_down_ = false;

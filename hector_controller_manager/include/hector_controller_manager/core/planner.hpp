@@ -67,9 +67,14 @@ std::variant<SwitchPlan, Rejection> plan_switch(
 /// provider cannot start.
 std::variant<Names, Rejection> auto_start_set(const Model & model, const std::string & controller);
 
+/// It only reads and takes the states it can get, like a joint state broadcaster.
+bool best_effort_reader(const Controller & controller);
+
 struct StartupSelection
 {
   Names activate;
+  /// Running pure readers the switch restarts, because they would now read more best effort states.
+  Names restart;
   /// "'name' (reason)" for each controller left out.
   std::vector<std::string> skipped;
 };
@@ -77,8 +82,9 @@ struct StartupSelection
 /// What the startup's AUTO switch activates of `wanted`. It leaves out a controller that is
 /// protected on a restore, an unprotected command claimer while the e-stop is engaged by
 /// `estop_cause`, one whose joint or reference a running controller claims, and one that cannot
-/// start, itself or through a needed provider. An active controller is left alone, an unknown one
-/// is kept for the switch to reject.
+/// start, itself or through a needed provider. An active controller is left alone, unless it only
+/// reads and hardware that came up since its start offers more of its best effort states. An
+/// unknown one is kept for the switch to reject.
 StartupSelection select_startup(
   const Model & model, const std::vector<std::string> & wanted, bool restore,
   const std::optional<std::string> & estop_cause);

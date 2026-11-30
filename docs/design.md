@@ -259,7 +259,11 @@ but never read while it is written.
   state request raises a faulted component again. An activation by that request that brings the
   component up from not active or faulted runs the startup switch of the autostart on release, so
   only that request and a release bring the startup set back. The answer of the request waits for
-  that switch, its `ok` reports the hardware only. A request in the short window between an RT
+  that switch, its `ok` reports the hardware only. One exception keeps the joint states of the
+  rest of the robot: a startup controller that only reads and has best effort states, like a joint
+  state broadcaster, that a hardware fault stopped is started again without that hardware by a
+  STRICT switch once the model settled. It commands nothing, and STRICT starts no provider for it.
+  A request in the short window between an RT
   fault and its absorption answers ok without restoring the startup set. The supervisor selects the
   startup set (`select_startup`) from its model once it reconciled the stops RT made meanwhile, so
   a supervisor busy past the cooldown does not leave out a controller that a short engage stopped.
@@ -357,7 +361,8 @@ thread of its own like a request.
    of a hardware state request, a no op for one that is up, so a fault the status does not show yet
    is recovered too. It tries up to `autostart_attempts` (3) times with the cooldown in between. A
    request that gave way to another one ("try again") is asked again within
-   `hardware_state_timeout_ms` and uses up no attempt.
+   `hardware_state_timeout_ms` and uses up no attempt. Hardware still down after the last attempt
+   is logged, and the switch follows without its controllers.
 3. One AUTO switch activates the startup controllers that are not active. It leaves out every
    controller that cannot start now, so one of them never rejects the whole set. A controller is
    left out, with the reason in the log, if
@@ -374,6 +379,10 @@ thread of its own like a request.
      joint;
    - it cannot start itself, being unconfigured after a failed configure, finalized or quarantined,
      or its expansion is rejected.
+
+   The same switch restarts a running startup controller that only reads, has best effort states
+   and would now get some it does not hold, like a joint state broadcaster that started while a
+   component was down and would otherwise never publish its joints.
 
 A startup controller the operator stopped on purpose comes back with the set, after every release
 and after an explicit hardware activation. A left out controller is no failure of the autostart.
