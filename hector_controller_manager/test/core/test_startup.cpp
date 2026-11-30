@@ -152,6 +152,19 @@ TEST(Startup, a_reader_of_a_state_interface_that_is_down_is_left_out)
     Skipped{"'diff_drive' ('diff_drive' claims the unavailable state interface 'imu/yaw')"});
 }
 
+// The upstream joint state broadcaster fails its activation without a state and ends unconfigured
+TEST(Startup, a_broadcaster_waits_while_all_hardware_with_its_states_is_down)
+{
+  Model model = rig();
+  for (const char * name : {"arm", "base", "flipper"})
+  {
+    model.hardware.at(name).state = Lifecycle::Unconfigured;
+  }
+  const auto selection = select(model, {"jsb"});
+  EXPECT_EQ(selection.activate, Names{});
+  EXPECT_EQ(selection.skipped, Skipped{"'jsb' (none of the states it reads is available)"});
+}
+
 // Like athena's joint state broadcaster, started while the flippers were still down
 TEST(Startup, a_running_broadcaster_restarts_once_hardware_with_its_states_came_up)
 {

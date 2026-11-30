@@ -451,10 +451,20 @@ StartupSelection select_startup(
     // The claim check of the switch, so hardware that is still down does not reject the whole set
     for (const auto & member : members)
     {
+      if (!needs.empty())
+      {
+        break;
+      }
       const auto claims = resolve_claims(model, index, member, merged(running, members));
-      if (const auto * rejection = std::get_if<Rejection>(&claims); rejection && needs.empty())
+      if (const auto * rejection = std::get_if<Rejection>(&claims))
       {
         needs = rejection->reason;
+      }
+      // The restore after its hardware came up starts it
+      else if (
+        best_effort_reader(model.controllers.at(member)) && std::get<Claims>(claims).state.empty())
+      {
+        needs = "none of the states it reads is available";
       }
     }
     if (needs.empty())
