@@ -145,7 +145,9 @@ component back to active. Protected controllers, controllers whose joints are al
 controllers whose hardware is still down are skipped, and each skip is logged with the reason.
 A running startup broadcaster with best effort states restarts to read the hardware that came up.
 One that a hardware fault stopped starts again right away without that hardware, so the joint
-states of the rest of the robot keep coming during a hard e-stop.
+states of the rest of the robot keep coming during a hard e-stop. One that would read no state at
+all, because all of its hardware is down, waits for its hardware to come up, as the upstream joint
+state broadcaster fails its activation without a state.
 A controller is activated only after its hardware read once since it came back, so it starts from
 where the joints are now, not from where they were before the e-stop.
 

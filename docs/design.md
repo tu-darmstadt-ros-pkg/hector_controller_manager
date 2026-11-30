@@ -378,7 +378,9 @@ thread of its own like a request.
      trajectory controller that writes only the references of a position controller on a protected
      joint;
    - it cannot start itself, being unconfigured after a failed configure, finalized or quarantined,
-     or its expansion is rejected.
+     or its expansion is rejected;
+   - it only reads, has best effort states and none of them is available, since the upstream joint
+     state broadcaster fails its activation without a state and ends unconfigured.
 
    The same switch restarts a running startup controller that only reads, has best effort states
    and would now get some it does not hold, like a joint state broadcaster that started while a

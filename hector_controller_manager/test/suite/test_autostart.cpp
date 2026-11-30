@@ -564,5 +564,39 @@ TEST_P(AutostartOnce, hardware_that_stays_down_leaves_out_only_its_controllers)
 
 INSTANTIATE_TEST_SUITE_P(ExecutorThreads, AutostartOnce, ::testing::Values(2));
 
+/// Every component jsb reads fails its one bring up attempt, like a start with the hard e-stop
+/// pressed.
+class AutostartAllHardwareDown : public AutostartOnce
+{
+protected:
+  void SetUp() override
+  {
+    for (const char * name : {"arm", "base", "flipper"})
+    {
+      cm_test_suite::faults().arm(
+        hardware_target(name), cm_test_suite::Hook::Activate, cm_test_suite::Fault::Error);
+    }
+    AutostartOnce::SetUp();
+  }
+
+  /// From before the startup on.
+  const testing::LogCapture log_;
+};
+
+// The upstream broadcaster fails its activation without a state and ends unconfigured, which no
+// later autostart activates
+TEST_P(AutostartAllHardwareDown, the_broadcaster_waits_for_its_hardware)
+{
+  ASSERT_TRUE(eventually(
+    [&]
+    { return log_.contains("Startup skips 'jsb' (none of the states it reads is available)"); }))
+    << log_.text();
+  EXPECT_EQ(state_of(*cm_, "jsb"), "inactive");
+  release();
+  EXPECT_TRUE(eventually([&] { return active("jsb") && active("base_vel"); })) << log_.text();
+}
+
+INSTANTIATE_TEST_SUITE_P(ExecutorThreads, AutostartAllHardwareDown, ::testing::Values(2));
+
 }  // namespace
 }  // namespace hector_controller_manager
