@@ -395,9 +395,10 @@ void ControllerManager::read(const rclcpp::Time & time, const rclcpp::Duration &
   supervisor_->rt().read(time, period);
 }
 
-void ControllerManager::update(const rclcpp::Time & time, const rclcpp::Duration & period)
+void ControllerManager::update(const rclcpp::Time &, const rclcpp::Duration & period)
 {
-  supervisor_->rt().update(time, period);
+  // As upstream, the loop may run on the steady clock but controllers stamp with ROS time
+  supervisor_->rt().update(now(), period);
 }
 
 void ControllerManager::write(const rclcpp::Time & time, const rclcpp::Duration & period)
