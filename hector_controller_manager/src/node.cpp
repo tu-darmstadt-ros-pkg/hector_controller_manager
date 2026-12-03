@@ -31,6 +31,14 @@ namespace
 constexpr std::chrono::milliseconds STOP_CHECK{100};
 }  // namespace
 
+void control_cycle(
+  ControllerManager & cm, const rclcpp::Time & time, const rclcpp::Duration & period)
+{
+  cm.read(time, period);
+  cm.update(cm.now(), period);
+  cm.write(time, period);
+}
+
 void run_on_ros_clock(
   rclcpp::Clock & clock, std::chrono::nanoseconds period, const std::function<bool()> & running,
   const Cycle & cycle)
@@ -139,11 +147,7 @@ int run_node(int argc, char ** argv)
       const auto period = std::chrono::nanoseconds(1'000'000'000 / cm->get_update_rate());
       const auto running = [] { return rclcpp::ok(); };
       const auto cycle = [&cm](const rclcpp::Time & now, const rclcpp::Duration & measured)
-      {
-        cm->read(now, measured);
-        cm->update(now, measured);
-        cm->write(now, measured);
-      };
+      { control_cycle(*cm, now, measured); };
       if (use_sim_time)
       {
         run_on_ros_clock(*cm->get_clock(), period, running, cycle);

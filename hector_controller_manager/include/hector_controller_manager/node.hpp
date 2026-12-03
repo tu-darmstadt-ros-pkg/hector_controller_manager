@@ -41,6 +41,14 @@ void run_on_steady_clock(
   std::chrono::nanoseconds period, const std::function<bool()> & running, const Cycle & cycle,
   const rclcpp::Logger & logger);
 
+class ControllerManager;
+
+/// One cycle of ros2_control_node. As upstream, the hardware gets the loop's `time` and the
+/// controllers the node's ROS time, so they stamp with it also when the loop runs on the steady
+/// clock. An embedding simulator calls read, update and write itself with its simulated time.
+void control_cycle(
+  ControllerManager & cm, const rclcpp::Time & time, const rclcpp::Duration & period);
+
 /// What ros2_control_node runs, the controller manager node with its control loop until SIGINT or
 /// SIGTERM. Returns the exit code, 1 if the shutdown did not stop everything cleanly.
 int run_node(int argc, char ** argv);

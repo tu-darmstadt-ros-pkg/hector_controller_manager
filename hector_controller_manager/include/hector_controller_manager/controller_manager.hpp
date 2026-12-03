@@ -69,8 +69,7 @@ public:
     runtime::HardwareFactory hardware_factory = {});
   ~ControllerManager() override;
 
-  /// The control cycle, on the RT thread. The hardware gets `time`, the controllers get the
-  /// node's ROS time.
+  /// The control cycle, on the RT thread. Hardware and controllers get `time`, see control_cycle.
   void read(const rclcpp::Time & time, const rclcpp::Duration & period);
   void update(const rclcpp::Time & time, const rclcpp::Duration & period);
   void write(const rclcpp::Time & time, const rclcpp::Duration & period);
