@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "controller_manager_msgs/msg/controller_manager_activity.hpp"
+#include "controller_manager_msgs/msg/controller_state.hpp"
 #include "controller_manager_msgs/srv/cleanup_controller.hpp"
 #include "controller_manager_msgs/srv/configure_controller.hpp"
 #include "controller_manager_msgs/srv/list_controller_types.hpp"
@@ -134,8 +135,17 @@ public:
     const SetHardwareComponentState::Request::SharedPtr request,
     SetHardwareComponentState::Response::SharedPtr response);
 
+  // Requests for an embedding process; the services call them too. They block until handled, so
+  // never call them from the control loop or an executor thread of this manager.
+
   /// Loads a controller by the type in the `<name>.type` parameter, refused until initialized.
   Response load_controller(const std::string & name);
+  Response unload_controller(const std::string & name);
+  /// A `timeout` that is not positive takes `default_timeout_ms`.
+  Response switch_controllers(
+    const core::SwitchRequest & request, Clock::duration timeout = Clock::duration::zero());
+  /// The controllers and their states, as the list service returns them. Callable from any thread.
+  std::vector<controller_manager_msgs::msg::ControllerState> list_controllers() const;
 
 private:
   runtime::ControllerRuntime::Plugin create_controller(
@@ -172,7 +182,6 @@ private:
   void on_estop(bool engaged, const std::string & cause, bool changed);
   void on_status(std::shared_ptr<const Status> status);
   rclcpp::NodeOptions controller_node_options(const std::string & name);
-  Clock::duration timeout_of(const builtin_interfaces::msg::Duration & timeout) const;
 
   /// Held shared by the executor callbacks that use the supervisor or start a thread. The
   /// destructor takes it to set `closed_`, after which they return at once. First, so it outlives

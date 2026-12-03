@@ -51,7 +51,11 @@ failed. The library class
 `hector_controller_manager::ControllerManager` can also be embedded, for example by gz_ros2_control,
 which passes its own executor and a hardware factory. Several managers of different names can live
 in one process, each with its own `~/statistics`. `active_controllers()` lists the active
-controllers, also those whose call still runs past its deadline.
+controllers, also those whose call still runs past its deadline. An embedding process can call
+`load_controller`, `unload_controller`, `switch_controllers` and `list_controllers` directly; the
+services use the same functions. Each call blocks until it is handled (a switch takes control
+cycles, an unload a free executor thread), so do not call them from the control loop or an
+executor thread of the manager.
 
 On SIGINT the manager first waits for the request in flight, such as a hardware activation spending
 bus timeouts, and then deactivates and shuts down the hardware. ros2 launch sends SIGKILL after its
