@@ -36,6 +36,7 @@
 #include "hector_controller_manager/controller_manager.hpp"
 #include "hector_controller_manager/introspection.hpp"
 #include "hector_controller_manager/leak.hpp"
+#include "hector_controller_manager/node.hpp"
 #include "lifecycle_msgs/msg/state.hpp"
 #include "log_capture.hpp"
 #include "pal_statistics/pal_statistics.hpp"
@@ -512,25 +513,47 @@ public:
   }
 };
 
-// Without sim time the loop passes the steady clock, which a subscriber would take for 1970
-TEST_F(ControllerManagerTest, controllers_get_ros_time_while_the_loop_runs_on_the_steady_clock)
+/// A controller manager whose only active controller is a StampingController.
+std::shared_ptr<ControllerManager> stamping_manager(
+  const std::shared_ptr<rclcpp::Executor> & executor, const std::string & name)
 {
-  auto executor = std::make_shared<rclcpp::executors::SingleThreadedExecutor>();
   rclcpp::NodeOptions options = get_cm_node_options();
   options.parameter_overrides(
     {{"robot_description", URDF},
      {"stamping.type", std::string("test/Stamping")},
      {"startup.controllers_loaded", std::vector<std::string>{"stamping"}},
      {"startup.controllers_active", std::vector<std::string>{"stamping"}}});
-  auto cm = std::make_shared<FakeControllerManager<StampingController>>(
-    executor, "cm_stamping", "", options,
+  return std::make_shared<FakeControllerManager<StampingController>>(
+    executor, name, "", options,
     [](const hardware_interface::HardwareInfo &) { return std::make_unique<System>(); });
+}
+
+// Without sim time the loop passes the steady clock, which a subscriber would take for 1970
+TEST_F(ControllerManagerTest, controllers_get_ros_time_while_the_node_loop_runs_on_the_steady_clock)
+{
+  stamp_ns = 0;
+  auto executor = std::make_shared<rclcpp::executors::SingleThreadedExecutor>();
+  const auto cm = stamping_manager(executor, "cm_stamping");
   const Spinning spinning(executor, cm);
   const testing::RtThread loop([&](const rclcpp::Time & time, const rclcpp::Duration & period)
-                               { testing::read_update_write(*cm, time, period); });
+                               { control_cycle(*cm, time, period); });
   ASSERT_TRUE(eventually([] { return stamp_ns != 0; }, 10s));
   EXPECT_EQ(stamp_clock, RCL_ROS_TIME);
   EXPECT_LT(std::abs(cm->now().nanoseconds() - stamp_ns), 10'000'000'000);
+}
+
+// A simulator steps faster than its /clock reaches the node, so it passes its exact step time
+TEST_F(ControllerManagerTest, an_embedding_process_gives_controllers_its_own_time)
+{
+  stamp_ns = 0;
+  auto executor = std::make_shared<rclcpp::executors::SingleThreadedExecutor>();
+  const auto cm = stamping_manager(executor, "cm_embedded");
+  const Spinning spinning(executor, cm);
+  const rclcpp::Time simulated(int64_t{123'456'789}, RCL_ROS_TIME);
+  const testing::RtThread loop([&](const rclcpp::Time &, const rclcpp::Duration & period)
+                               { testing::read_update_write(*cm, simulated, period); });
+  ASSERT_TRUE(eventually([] { return stamp_ns != 0; }, 10s));
+  EXPECT_EQ(stamp_ns, simulated.nanoseconds());
 }
 
 /// The names in the statistics registry of `cm`, none if it has none.

@@ -398,6 +398,59 @@ TEST_P(Services, strictness_zero_runs_as_strict_with_a_warning)
     << log.text();
 }
 
+// An embedding process removing a robot: stop the active controllers, then unload all listed ones
+TEST_P(Services, an_embedder_stops_and_unloads_every_controller_without_the_services)
+{
+  for (const std::string name : {"arm_vel", "arm_pos"})
+  {
+    ASSERT_TRUE(cm_->load_controller(name).ok);
+    ASSERT_TRUE(configure(*cm_, name));
+  }
+  core::SwitchRequest activate;
+  activate.activate = {"arm_vel"};
+  const Response activated = cm_->switch_controllers(activate);
+  ASSERT_TRUE(activated.ok) << activated.message;
+  const auto active = cm_->active_controllers();
+  EXPECT_EQ(active, std::vector<std::string>{"arm_vel"});
+  core::SwitchRequest deactivate;
+  deactivate.deactivate = {active.begin(), active.end()};
+  const Response deactivated = cm_->switch_controllers(deactivate);
+  ASSERT_TRUE(deactivated.ok) << deactivated.message;
+  std::map<std::string, std::string> listed;
+  for (const auto & controller : cm_->list_controllers())
+  {
+    listed[controller.name] = controller.state;
+  }
+  EXPECT_EQ(
+    listed, (std::map<std::string, std::string>{{"arm_pos", "inactive"}, {"arm_vel", "inactive"}}));
+  for (const auto & [name, state] : listed)
+  {
+    const Response unloaded = cm_->unload_controller(name);
+    EXPECT_TRUE(unloaded.ok) << name << ": " << unloaded.message;
+  }
+  EXPECT_TRUE(cm_->list_controllers().empty());
+}
+
+// The caller's timeout bounds the wait, even behind a slow activation
+TEST_P(Services, a_switch_answers_within_the_timeout_it_was_given)
+{
+  ASSERT_TRUE(cm_->load_controller("arm_vel").ok);
+  ASSERT_TRUE(configure(*cm_, "arm_vel"));
+  cm_test_suite::faults().arm(
+    {cm_test_suite::TargetKind::Controller, *cm_test_suite::rig::controller_index("arm_vel")},
+    cm_test_suite::Hook::Activate, cm_test_suite::Fault::Late);
+  core::SwitchRequest activate;
+  activate.activate = {"arm_vel"};
+  const auto start = Clock::now();
+  const Response switched = cm_->switch_controllers(activate, 200ms);
+  EXPECT_FALSE(switched.ok);
+  // Rolled back because the activation was still running at the deadline
+  EXPECT_TRUE(
+    switched.message.starts_with("Switch failed and was rolled back: Not reached: 'arm_vel'"))
+    << switched.message;
+  EXPECT_LT(Clock::now() - start, cm_test_suite::LATE);
+}
+
 TEST_P(Services, the_controller_types_are_listed_with_their_base_class)
 {
   auto response = std::make_shared<ControllerManager::ListControllerTypes::Response>();

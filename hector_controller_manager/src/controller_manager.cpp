@@ -395,10 +395,9 @@ void ControllerManager::read(const rclcpp::Time & time, const rclcpp::Duration &
   supervisor_->rt().read(time, period);
 }
 
-void ControllerManager::update(const rclcpp::Time &, const rclcpp::Duration & period)
+void ControllerManager::update(const rclcpp::Time & time, const rclcpp::Duration & period)
 {
-  // As upstream, the loop may run on the steady clock but controllers stamp with ROS time
-  supervisor_->rt().update(now(), period);
+  supervisor_->rt().update(time, period);
 }
 
 void ControllerManager::write(const rclcpp::Time & time, const rclcpp::Duration & period)
@@ -557,15 +556,6 @@ void ControllerManager::on_status(std::shared_ptr<const Status> status)
   activity_->publish(message);
 }
 
-Clock::duration ControllerManager::timeout_of(
-  const builtin_interfaces::msg::Duration & timeout) const
-{
-  const auto requested =
-    std::chrono::seconds(timeout.sec) + std::chrono::nanoseconds(timeout.nanosec);
-  return requested > Clock::duration::zero() ? Clock::duration(requested)
-                                             : supervisor_->config().default_timeout;
-}
-
 template <typename ServiceT>
 rclcpp::ServiceBase::SharedPtr ControllerManager::create_request_service(
   const std::string & name,
@@ -667,11 +657,17 @@ void ControllerManager::init_services()
   };
 }
 
+std::vector<controller_manager_msgs::msg::ControllerState> ControllerManager::list_controllers()
+  const
+{
+  const auto status = supervisor_->status();
+  return controller_states(*status, static_cast<uint16_t>(get_update_rate()));
+}
+
 void ControllerManager::list_controllers_srv_cb(
   const ListControllers::Request::SharedPtr, ListControllers::Response::SharedPtr response)
 {
-  const auto status = supervisor_->status();
-  response->controller = controller_states(*status, static_cast<uint16_t>(get_update_rate()));
+  response->controller = list_controllers();
 }
 
 void ControllerManager::list_controller_types_srv_cb(
@@ -725,7 +721,19 @@ void ControllerManager::unload_controller_service_cb(
   const UnloadController::Request::SharedPtr request,
   UnloadController::Response::SharedPtr response)
 {
-  answer(get_logger(), supervisor_->unload(request->name), *response);
+  answer(get_logger(), unload_controller(request->name), *response);
+}
+
+Response ControllerManager::unload_controller(const std::string & name)
+{
+  return supervisor_->unload(name);
+}
+
+Response ControllerManager::switch_controllers(
+  const core::SwitchRequest & request, Clock::duration timeout)
+{
+  return supervisor_->switch_controllers(
+    request, timeout > Clock::duration::zero() ? timeout : supervisor_->config().default_timeout);
 }
 
 void ControllerManager::switch_controller_service_cb(
@@ -755,8 +763,9 @@ void ControllerManager::switch_controller_service_cb(
       switch_request.strictness = core::Strictness::Strict;
       break;
   }
-  const Response result =
-    supervisor_->switch_controllers(switch_request, timeout_of(request->timeout));
+  const auto timeout =
+    std::chrono::seconds(request->timeout.sec) + std::chrono::nanoseconds(request->timeout.nanosec);
+  const Response result = switch_controllers(switch_request, timeout);
   // A warning, the supervisor logs the faults behind a rolled back switch as errors
   RCLCPP_WARN_EXPRESSION(get_logger(), !result.ok, "Switch rejected: %s", result.message.c_str());
   response->ok = result.ok;
