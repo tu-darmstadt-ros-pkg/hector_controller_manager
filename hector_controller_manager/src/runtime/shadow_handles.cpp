@@ -207,11 +207,11 @@ bool ShadowHandles::limit_commands(
     through_block ? 0.0 : period.seconds(), claim_words_.get(), command_values_.data());
   if (result.out_of_range)
   {
-    stats_.out_of_range();
+    stats_.out_of_range(*result.out_of_range);
   }
   if (result.clamped)
   {
-    stats_.clamp(result.last_clamped);
+    stats_.clamp(*result.clamped);
   }
   return result.complete;
 }

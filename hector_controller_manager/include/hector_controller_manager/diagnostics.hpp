@@ -31,7 +31,8 @@ namespace hector_controller_manager
 ///
 /// - "Controller Manager Activity" summarizes the node, the e-stop and the cycle time, lists each
 ///   entity's state and the cycle counters of each component.
-/// - A counter that grew since the last period is logged once per period.
+/// - A clamp or skip counter that grew since the last period is logged once per period, a joint out
+///   of range when it leaves its range and when it is back.
 /// - "Realtime Scheduling" is a task of its own, so an ERROR off a realtime kernel does not mask
 ///   the e-stop's WARN.
 /// - Each task reads the supervisor only under a shared `callbacks_mutex` while `closed` is false.
@@ -50,7 +51,8 @@ private:
   uint64_t growth(const std::string & key, uint64_t count);
   /// Warns while an async component skips cycles, unless its URDF turns print_warnings off.
   void report_overruns(const HardwareStatus & hardware);
-  /// Adds the command limit counters and logs what changed since the last call.
+  /// Adds the command limit counters and logs the clamps since the last call. Logs once when a
+  /// joint leaves its range and once when it is back, one joint at a time.
   void report_command_limits(
     diagnostic_updater::DiagnosticStatusWrapper & stat, const HardwareStatus & hardware);
 
@@ -61,6 +63,8 @@ private:
   const rclcpp::Logger logger_;
   /// Counters last reported, by component and counter.
   std::map<std::string, uint64_t> reported_;
+  /// The joint last reported out of range by component, empty while none is.
+  std::map<std::string, std::string> out_of_range_joints_;
   /// Last, its timer runs the tasks that use the members above.
   diagnostic_updater::Updater updater_;
 };

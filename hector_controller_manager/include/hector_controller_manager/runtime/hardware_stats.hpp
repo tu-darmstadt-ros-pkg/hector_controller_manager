@@ -19,11 +19,14 @@
 #include <cstdint>
 #include <optional>
 
+#include "hector_controller_manager/runtime/command_limiter.hpp"
+
 namespace hector_controller_manager::runtime
 {
 /// Timings and counts of a component. The IO and copying threads write them, diagnostics samples
-/// them. Relaxed, a sample is ordered with nothing else, except that the release of the clamp count
-/// publishes the interface clamped last.
+/// them. Relaxed, a sample is ordered with nothing else, except that the release of the clamp and
+/// out of range counts publishes the record of the last one. A record read while RT writes the next
+/// may mix the two.
 class HardwareStats
 {
 public:
@@ -32,10 +35,17 @@ public:
     (write ? write_seconds_ : read_seconds_).store(seconds, std::memory_order_relaxed);
   }
   void skip() noexcept { skipped_.fetch_add(1, std::memory_order_relaxed); }
-  void out_of_range() noexcept { out_of_range_.fetch_add(1, std::memory_order_relaxed); }
-  void clamp(uint32_t interface) noexcept
+  void out_of_range(const OutOfRange & range) noexcept
   {
-    last_clamped_.store(interface, std::memory_order_relaxed);
+    range_interface_.store(range.interface, std::memory_order_relaxed);
+    range_position_.store(range.position, std::memory_order_relaxed);
+    range_limit_.store(range.limit, std::memory_order_relaxed);
+    out_of_range_.fetch_add(1, std::memory_order_release);
+  }
+  void clamp(const Clamp & clamp) noexcept
+  {
+    last_clamped_.store(clamp.interface, std::memory_order_relaxed);
+    last_limit_.store(clamp.limit, std::memory_order_relaxed);
     clamped_.fetch_add(1, std::memory_order_release);
   }
 
@@ -45,15 +55,31 @@ public:
   /// Cycles in which a joint was outside its position limits.
   uint64_t out_of_range_cycles() const noexcept
   {
-    return out_of_range_.load(std::memory_order_relaxed);
+    return out_of_range_.load(std::memory_order_acquire);
+  }
+  /// None before the first cycle out of range.
+  std::optional<OutOfRange> last_out_of_range() const noexcept
+  {
+    if (out_of_range_cycles() == 0)
+    {
+      return std::nullopt;
+    }
+    return OutOfRange{
+      range_interface_.load(std::memory_order_relaxed),
+      range_position_.load(std::memory_order_relaxed),
+      range_limit_.load(std::memory_order_relaxed)};
   }
   /// Cycles in which the command limits clamped a command.
   uint64_t clamped() const noexcept { return clamped_.load(std::memory_order_acquire); }
   /// None before the first clamp.
-  std::optional<uint32_t> last_clamped() const noexcept
+  std::optional<Clamp> last_clamped() const noexcept
   {
-    return clamped() == 0 ? std::nullopt
-                          : std::optional(last_clamped_.load(std::memory_order_relaxed));
+    if (clamped() == 0)
+    {
+      return std::nullopt;
+    }
+    return Clamp{
+      last_clamped_.load(std::memory_order_relaxed), last_limit_.load(std::memory_order_relaxed)};
   }
 
 private:
@@ -62,7 +88,11 @@ private:
   std::atomic<uint64_t> skipped_{0};
   std::atomic<uint64_t> clamped_{0};
   std::atomic<uint32_t> last_clamped_{0};
+  std::atomic<Limit> last_limit_{Limit::Position};
   std::atomic<uint64_t> out_of_range_{0};
+  std::atomic<uint32_t> range_interface_{0};
+  std::atomic<double> range_position_{0.0};
+  std::atomic<double> range_limit_{0.0};
 };
 
 }  // namespace hector_controller_manager::runtime

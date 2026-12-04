@@ -141,16 +141,31 @@ void Diagnostics::report_command_limits(
   {
     RCLCPP_WARN(
       logger_,
-      "The command limits of '%s' clamped %" PRIu64 " cycles since the last report, last '%s'",
+      "The command limits of '%s' clamped %" PRIu64 " cycles since the last report, last %s",
       hardware.name.c_str(), grown, hardware.runtime->last_clamped().c_str());
   }
-  if (const uint64_t grown = growth(hardware.name + ".out_of_range", out_of_range); grown > 0)
+  std::string & reported = out_of_range_joints_[hardware.name];
+  const auto range = hardware.runtime->stats().last_out_of_range();
+  if (growth(hardware.name + ".out_of_range", out_of_range) == 0 || !range)
   {
+    // RT counts only a commanded joint, so a joint released out of range ends the report too
+    RCLCPP_INFO_EXPRESSION(
+      logger_, !reported.empty(), "Joint '%s' is back within its limits or no longer commanded",
+      reported.c_str());
+    reported.clear();
+    return;
+  }
+  const std::string joint =
+    hardware.runtime->command_interfaces()[range->interface]->get_prefix_name();
+  if (joint != reported)
+  {
+    const bool below = range->position < range->limit;
     RCLCPP_WARN(
       logger_,
-      "A joint of '%s' was outside its position limits for %" PRIu64
-      " cycles since the last report, its position commands may only move back",
-      hardware.name.c_str(), grown);
+      "Joint '%s' of '%s' at %.3f is %s its %s limit %.3f, only commands back into the range pass",
+      joint.c_str(), hardware.name.c_str(), range->position, below ? "below" : "above",
+      below ? "lower" : "upper", range->limit);
+    reported = joint;
   }
 }
 

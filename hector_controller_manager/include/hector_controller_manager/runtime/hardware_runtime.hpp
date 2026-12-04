@@ -133,7 +133,7 @@ public:
   /// they hold no state from before that transition.
   bool states_fresh() const noexcept;
   const HardwareStats & stats() const noexcept { return stats_; }
-  /// The command interface the limits clamped last, empty before any clamp.
+  /// The command interface the limits clamped last and what clamped it, empty before any clamp.
   std::string last_clamped() const;
 
   /// Supervisor. Writes stop before a mode switch job is submitted and resume only once it

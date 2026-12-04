@@ -404,6 +404,70 @@ TEST_F(ControllerManagerTest, an_async_owner_that_skips_cycles_is_reported_unles
   EXPECT_FALSE(warns_about_skipped_cycles(false));
 }
 
+/// Reads j1 at the position the test sets.
+std::atomic<double> j1_position{0.0};
+
+class PositionSystem : public hardware_interface::SystemInterface
+{
+public:
+  return_type read(const rclcpp::Time &, const rclcpp::Duration &) override
+  {
+    set_state("j1/position", j1_position.load());
+    return return_type::OK;
+  }
+  return_type write(const rclcpp::Time &, const rclcpp::Duration &) override
+  {
+    return return_type::OK;
+  }
+};
+
+/// Commands j1 to 0.
+class PositionController : public testing::NoInterfaces<>
+{
+public:
+  controller_interface::InterfaceConfiguration command_interface_configuration() const override
+  {
+    return {controller_interface::interface_configuration_type::INDIVIDUAL, {"j1/position"}};
+  }
+  controller_interface::return_type update(const rclcpp::Time &, const rclcpp::Duration &) override
+  {
+    (void)command_interfaces_[0].set_value(0.0);
+    return controller_interface::return_type::OK;
+  }
+};
+
+TEST_F(ControllerManagerTest, a_joint_out_of_range_is_reported_when_it_leaves_and_when_it_is_back)
+{
+  j1_position = -1.2;
+  const testing::LogCapture log;
+  auto executor = std::make_shared<rclcpp::executors::SingleThreadedExecutor>();
+  rclcpp::NodeOptions options = get_cm_node_options();
+  options.parameter_overrides(
+    {{"robot_description", testing::urdf({{"j1", {"position"}, {"position"}, true}})},
+     {"holder.type", std::string("test/Position")},
+     {"startup.controllers_loaded", std::vector<std::string>{"holder"}},
+     {"startup.controllers_active", std::vector<std::string>{"holder"}}});
+  auto cm = std::make_shared<FakeControllerManager<PositionController>>(
+    executor, "cm_out_of_range", RUN_NAMESPACE, options,
+    [](const hardware_interface::HardwareInfo &) { return std::make_unique<PositionSystem>(); });
+  const Spinning spinning(executor, cm);
+  const testing::RtThread loop([&](const rclcpp::Time &, const rclcpp::Duration & period)
+                               { testing::read_update_write(*cm, cm->now(), period); });
+  const std::string left =
+    "Joint 'j1' of 'system' at -1.200 is below its lower limit -1.000, only commands back into "
+    "the range pass";
+  ASSERT_TRUE(eventually([&] { return log.contains(left); }, 10s)) << log.text();
+  EXPECT_TRUE(log.contains("last 'j1/position' at its velocity limit")) << log.text();
+  // Two more diagnostics periods of one second while it stays out
+  std::this_thread::sleep_for(2500ms);
+  EXPECT_EQ(log.count(left), 1u) << log.text();
+  j1_position = 0.0;
+  EXPECT_TRUE(eventually(
+    [&] { return log.contains("Joint 'j1' is back within its limits or no longer commanded"); },
+    10s))
+    << log.text();
+}
+
 // Hardware slower than the default timeout comes up at startup and through a state request
 TEST_F(ControllerManagerTest, hardware_state_changes_get_the_hardware_state_timeout)
 {
