@@ -519,27 +519,40 @@ std::string Supervisor::absorb()
         stop_causes_[name] = {controller.activation, std::move(cause)};
       }
     }
-    for (const auto & [name, kind] : stops)
+    const auto any = [&](StopKind kind)
     {
-      if (kind == StopKind::Own)
+      return std::any_of(
+        stops.begin(), stops.end(), [&](const auto & stop) { return stop.second == kind; });
+    };
+    if (!broken_ && faulted.empty() && any(StopKind::EStop) && !any(StopKind::Own))
+    {
+      // The chain partners of an e-stopped controller stop with it, no failure of their own
+      RCLCPP_INFO(logger_, "E-stop stopped %s", core::text(failed).c_str());
+    }
+    else
+    {
+      for (const auto & [name, kind] : stops)
       {
-        RCLCPP_ERROR(
-          logger_, "Controller '%s' failed in an update and stopped with its dependents%s",
-          name.c_str(), thrown(*entities_.controllers.at(name)).c_str());
-      }
-      else if (kind == StopKind::EStop)
-      {
-        RCLCPP_ERROR(
-          logger_,
-          broken_ ? "Controller '%s' stopped by holding everything"
-                  : "Controller '%s' stopped by the e-stop",
-          name.c_str());
-      }
-      else
-      {
-        RCLCPP_ERROR(
-          logger_, "Controller '%s' stopped %s", name.c_str(),
-          stop_cause(name, model_.controllers.at(name).activation).c_str());
+        if (kind == StopKind::Own)
+        {
+          RCLCPP_ERROR(
+            logger_, "Controller '%s' failed in an update and stopped with its dependents%s",
+            name.c_str(), thrown(*entities_.controllers.at(name)).c_str());
+        }
+        else if (kind == StopKind::EStop)
+        {
+          RCLCPP_ERROR(
+            logger_,
+            broken_ ? "Controller '%s' stopped by holding everything"
+                    : "Controller '%s' stopped by the e-stop",
+            name.c_str());
+        }
+        else
+        {
+          RCLCPP_ERROR(
+            logger_, "Controller '%s' stopped %s", name.c_str(),
+            stop_cause(name, model_.controllers.at(name).activation).c_str());
+        }
       }
     }
     for (const auto & [name, fault] : faulted)
