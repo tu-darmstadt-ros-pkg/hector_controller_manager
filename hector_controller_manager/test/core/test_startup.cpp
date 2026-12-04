@@ -155,7 +155,10 @@ TEST(Startup, a_reader_of_a_state_interface_that_is_down_is_left_out)
   EXPECT_EQ(selection.activate, (Names{"jsb", "base_vel"}));
   EXPECT_EQ(
     selection.skipped,
-    (Skipped{{"'diff_drive' claims the unavailable state interface 'imu/yaw'", {"diff_drive"}}}));
+    (Skipped{
+      {"'diff_drive' claims the state interface 'imu/yaw' of hardware 'imu', which is down or has "
+       "a fault",
+       {"diff_drive"}}}));
 }
 
 // The upstream joint state broadcaster fails its activation without a state and ends unconfigured

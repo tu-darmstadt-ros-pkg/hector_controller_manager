@@ -312,6 +312,12 @@ std::variant<Claims, Rejection> resolve_claims(
     }
     else if (!controller.interfaces.best_effort_states)
     {
+      if (owner && owner->kind == Kind::HardwareState)
+      {
+        return Rejection{
+          "'" + name + "' claims the state interface '" + interface + "' of hardware '" +
+          owner->owner + "', which is down or has a fault"};
+      }
       return Rejection{"'" + name + "' claims the unavailable state interface '" + interface + "'"};
     }
   }
