@@ -263,7 +263,7 @@ other than 0 or `update_rate` and an asynchronous component whose `scheduling_po
 Hardware that an embedding process creates through its own factory, as gz_ros2_control does, is
 not pinned, the manager does not own that loader and cannot know the library path. That is
 harmless today, GazeboSimSystem registers no pre-shutdown callback.
-A BEST_EFFORT switch runs as STRICT and logs a warning.
+A BEST_EFFORT switch runs as STRICT and logs a warning the first time.
 STRICT accepts redundant requests, activating an active controller and deactivating an inactive one
 do nothing, so a spawner that repeats a request does not fail. Naming an active controller in both
 lists restarts it. AUTO also starts the inactive providers a started controller needs and restarts

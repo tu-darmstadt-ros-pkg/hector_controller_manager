@@ -389,12 +389,13 @@ TEST_P(Services, the_lists_report_each_interface_with_its_availability_and_claim
   EXPECT_EQ(states.count("f1/velocity"), 0u);
 }
 
-TEST_P(Services, strictness_zero_runs_as_strict_with_a_warning)
+TEST_P(Services, strictness_zero_runs_as_strict_with_one_warning)
 {
   const testing::LogCapture log;
   EXPECT_TRUE(switch_controllers(*cm_, {}, {}, 0)->ok);
-  EXPECT_TRUE(
-    log.contains("BEST_EFFORT and strictness 0 are not supported, the switch runs as STRICT"))
+  EXPECT_TRUE(switch_controllers(*cm_, {}, {}, 0)->ok);
+  EXPECT_EQ(
+    log.count("BEST_EFFORT and strictness 0 are not supported, the switch runs as STRICT"), 1u)
     << log.text();
 }
 
