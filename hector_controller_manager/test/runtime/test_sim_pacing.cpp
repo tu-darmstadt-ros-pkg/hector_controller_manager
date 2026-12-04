@@ -17,12 +17,15 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
 
 #include "gate.hpp"
 #include "hector_controller_manager/node.hpp"
+#include "log_capture.hpp"
 #include "rcl/time.h"
 #include "rclcpp/logging.hpp"
 
@@ -146,6 +149,7 @@ TEST(SteadyPacing, an_overrun_skips_the_missed_cycles_and_gets_the_measured_peri
   std::vector<std::chrono::steady_clock::time_point> starts;
   std::vector<int64_t> periods;
   std::chrono::steady_clock::time_point stall_end;
+  const testing::LogCapture log;
   run_on_steady_clock(
     10ms, [&] { return starts.size() < 20; },
     [&](const rclcpp::Time &, const rclcpp::Duration & period)
@@ -167,6 +171,15 @@ TEST(SteadyPacing, an_overrun_skips_the_missed_cycles_and_gets_the_measured_peri
   }
   // Each cycle after the stall runs at a point of the schedule after it, three fit into 30 ms
   EXPECT_LE(within_30ms, 3) << "the missed cycles ran in a burst";
+  // The stall began a period before the next cycle was due
+  const std::string warning = log.first("overran its period by ");
+  double late_ms = 0.0;
+  ASSERT_EQ(
+    std::sscanf(
+      warning.c_str(), "steady_pacing: The control loop overran its period by %lf", &late_ms),
+    1)
+    << log.text();
+  EXPECT_GE(late_ms, 95.0) << warning;
 }
 
 }  // namespace

@@ -107,8 +107,8 @@ void run_on_steady_clock(
       const auto missed = late / period + 1;
       next += missed * period;
       RCLCPP_WARN_THROTTLE(
-        logger, clock, 1000, "The control loop overran its period, %ld cycles skipped",
-        static_cast<long>(missed));
+        logger, clock, 1000, "The control loop overran its period by %.1f ms, %ld cycles skipped",
+        std::chrono::duration<double, std::milli>(late).count(), static_cast<long>(missed));
     }
     std::this_thread::sleep_until(next);
     if (!running())
