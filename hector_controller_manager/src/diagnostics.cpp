@@ -141,7 +141,7 @@ void Diagnostics::report_command_limits(
   {
     RCLCPP_WARN(
       logger_,
-      "The command limits of '%s' clamped %" PRIu64 " cycles since the last report, last %s",
+      "The command limits of '%s' clamped %" PRIu64 " cycles since the last report, last '%s'",
       hardware.name.c_str(), grown, hardware.runtime->last_clamped().c_str());
   }
   std::string & reported = out_of_range_joints_[hardware.name];

@@ -211,7 +211,7 @@ bool ShadowHandles::limit_commands(
   }
   if (result.clamped)
   {
-    stats_.clamp(*result.clamped);
+    stats_.clamp(result.last_clamped);
   }
   return result.complete;
 }

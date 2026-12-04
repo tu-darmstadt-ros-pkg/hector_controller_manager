@@ -79,64 +79,25 @@ void validate(
   }
 }
 
-/// A bound of a command and the limit that sets it.
-struct Bound
-{
-  double value;
-  Limit limit;
-};
-
-void raise_to(Bound & low, double value, Limit limit)
-{
-  if (value > low.value)
-  {
-    low = {value, limit};
-  }
-}
-
-void lower_to(Bound & high, double value, Limit limit)
-{
-  if (value < high.value)
-  {
-    high = {value, limit};
-  }
-}
-
-/// The goal within the bounds, and the limit of the bound it was clamped to.
-std::pair<double, Limit> clamp(double goal, const Bound & low, const Bound & high)
-{
-  if (goal < low.value)
-  {
-    return {low.value, low.limit};
-  }
-  if (goal > high.value)
-  {
-    return {high.value, high.limit};
-  }
-  return {goal, low.limit};
-}
-
 /// The band of speeds reachable within one period from `speed`. Slowing down is never limited.
-std::pair<Bound, Bound> speed_band(
-  const joint_limits::JointLimits & limits, double speed, double period, Limit held)
+std::pair<double, double> speed_band(
+  const joint_limits::JointLimits & limits, double speed, double period)
 {
-  Bound low{-INF, Limit::Velocity};
-  Bound high{INF, Limit::Velocity};
+  double low = -INF;
+  double high = INF;
   if (limits.has_velocity_limits)
   {
-    low.value = -limits.max_velocity;
-    high.value = limits.max_velocity;
+    low = -limits.max_velocity;
+    high = limits.max_velocity;
   }
   // A write without time, as gz makes one per physics step, keeps the speed of the write before
   double change = 0.0;
-  Limit by = held;
   if (period > 0.0)
   {
     change = limits.has_acceleration_limits ? limits.max_acceleration * period : INF;
-    by = Limit::Acceleration;
   }
-  raise_to(low, std::min(speed, 0.0) - change, by);
-  lower_to(high, std::max(speed, 0.0) + change, by);
+  low = std::max(low, std::min(speed, 0.0) - change);
+  high = std::min(high, std::max(speed, 0.0) + change);
   return {low, high};
 }
 
@@ -293,58 +254,50 @@ CommandLimiter::Restart CommandLimiter::restart(Entry & entry) noexcept
   return Restart::Started;
 }
 
-std::pair<double, Limit> CommandLimiter::limit(
+double CommandLimiter::limit(
   Entry & entry, double goal, double period, double position, double lag) noexcept
 {
   const auto & limits = entry.limits;
-  auto & motion = entry.motion;
   if (entry.kind == Kind::Effort)
   {
-    return clamp(goal, {-limits.max_effort, Limit::Effort}, {limits.max_effort, Limit::Effort});
+    return std::clamp(goal, -limits.max_effort, limits.max_effort);
   }
   if (entry.kind == Kind::Velocity)
   {
-    auto [low, high] = speed_band(limits, motion.previous, period, motion.limit);
+    auto [low, high] = speed_band(limits, entry.motion.previous, period);
     // Both bands contain zero, slowing down is never limited
     if (limits.has_position_limits)
     {
       // The drive may not follow the last command, so only a move toward a limit counts
-      const double predicted = position + motion.previous * lag;
+      const double predicted = position + entry.motion.previous * lag;
       const double lowest = std::min(position, predicted);
       const double highest = std::max(position, predicted);
-      raise_to(low, -stopping_speed(limits, lowest - limits.min_position, period), Limit::Position);
-      lower_to(
-        high, stopping_speed(limits, limits.max_position - highest, period), Limit::Position);
+      low = std::max(low, -stopping_speed(limits, lowest - limits.min_position, period));
+      high = std::min(high, stopping_speed(limits, limits.max_position - highest, period));
     }
-    const auto limited = clamp(goal, low, high);
-    motion.previous = limited.first;
-    if (period > 0.0)
-    {
-      motion.limit = limited.second;
-    }
-    return limited;
+    entry.motion.previous = std::clamp(goal, low, high);
+    return entry.motion.previous;
   }
-  Bound lower{motion.previous, motion.limit};
-  Bound upper = lower;
+  double lower = entry.motion.previous;
+  double upper = entry.motion.previous;
   if (period > 0.0)
   {
-    const auto [low, high] = speed_band(limits, motion.speed, period, motion.limit);
-    lower = {motion.previous + low.value * period, low.limit};
-    upper = {motion.previous + high.value * period, high.limit};
+    const auto [low, high] = speed_band(limits, entry.motion.speed, period);
+    lower += low * period;
+    upper += high * period;
   }
   if (limits.has_position_limits)
   {
     // The band contains the previous command, so a joint outside the range holds or moves back
-    raise_to(lower, std::min(limits.min_position, motion.previous), Limit::Position);
-    lower_to(upper, std::max(limits.max_position, motion.previous), Limit::Position);
+    lower = std::max(lower, std::min(limits.min_position, entry.motion.previous));
+    upper = std::min(upper, std::max(limits.max_position, entry.motion.previous));
   }
-  const auto limited = clamp(goal, lower, upper);
+  const double limited = std::clamp(goal, lower, upper);
   if (period > 0.0)
   {
-    motion.speed = (limited.first - motion.previous) / period;
-    motion.limit = limited.second;
+    entry.motion.speed = (limited - entry.motion.previous) / period;
   }
-  motion.previous = limited.first;
+  entry.motion.previous = limited;
   return limited;
 }
 
@@ -429,13 +382,13 @@ CommandLimiter::Result CommandLimiter::enforce(
       motion.primed = restarted == Restart::Started;
     }
     // Without an actual state to start from the joint holds
-    const auto [limited, by] =
-      motion.primed || entry.kind == Kind::Effort
-        ? limit(entry, command, period, position, lag)
-        : std::pair(std::numeric_limits<double>::quiet_NaN(), Limit::NoState);
+    const double limited = motion.primed || entry.kind == Kind::Effort
+                             ? limit(entry, command, period, position, lag)
+                             : std::numeric_limits<double>::quiet_NaN();
     if (std::isnan(limited) || std::abs(limited - command) > CLAMP_TOLERANCE)
     {
-      result.clamped = Clamp{entry.interface, by};
+      result.clamped = true;
+      result.last_clamped = entry.interface;
     }
     command = limited;
   }

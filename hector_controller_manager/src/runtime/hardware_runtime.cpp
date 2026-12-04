@@ -36,24 +36,6 @@ using hardware_interface::return_type;
 using Transition = core::step::HardwareTransition;
 using Fault = core::HardwareFault;
 
-std::string clamped_by(Limit limit)
-{
-  switch (limit)
-  {
-    case Limit::Position:
-      return "at its position limit";
-    case Limit::Velocity:
-      return "at its velocity limit";
-    case Limit::Acceleration:
-      return "at its acceleration limit";
-    case Limit::Effort:
-      return "at its effort limit";
-    case Limit::NoState:
-      return "held until its actual state is known";
-  }
-  return "";
-}
-
 double seconds_since(Clock::time_point start)
 {
   return std::chrono::duration<double>(Clock::now() - start).count();
@@ -554,10 +536,8 @@ IoResult HardwareRuntime::io(
 std::string HardwareRuntime::last_clamped() const
 {
   // A clamp happens only after initialize exported the commands
-  const auto clamp = stats_.last_clamped();
-  return clamp ? "'" + command_interfaces()[clamp->interface]->get_name() + "' " +
-                   clamped_by(clamp->limit)
-               : "";
+  const auto index = stats_.last_clamped();
+  return index ? command_interfaces()[*index]->get_name() : "";
 }
 
 void HardwareRuntime::rt_note_claims(const std::vector<Plan::Claim> & claims) noexcept

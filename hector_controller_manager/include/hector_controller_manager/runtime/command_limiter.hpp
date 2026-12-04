@@ -19,11 +19,11 @@
 #include <cstdint>
 #include <optional>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "hardware_interface/handle.hpp"
 #include "hardware_interface/hardware_info.hpp"
+#include "hector_controller_manager/runtime/hardware_stats.hpp"
 #include "joint_limits/joint_limits.hpp"
 
 namespace hector_controller_manager::runtime
@@ -31,32 +31,6 @@ namespace hector_controller_manager::runtime
 /// The claim word of a command interface. Bit 0 tells whether a controller claims it, the bits
 /// above count claim changes, so a reader sees every change of the claimer.
 constexpr uint32_t CLAIMED = 1;
-
-/// What clamped a command, a limit or the missing actual state to start from.
-enum class Limit : uint8_t
-{
-  Position,
-  Velocity,
-  Acceleration,
-  Effort,
-  NoState,
-};
-
-/// A clamped command by command interface index.
-struct Clamp
-{
-  uint32_t interface = 0;
-  Limit limit = Limit::Position;
-};
-
-/// A joint noticeably outside its position limits, by the index of its limited command interface,
-/// with its actual position and the limit it passed.
-struct OutOfRange
-{
-  uint32_t interface = 0;
-  double position = 0.0;
-  double limit = 0.0;
-};
 
 /// Clamps the position, velocity and effort commands of one component to its joint limits.
 ///
@@ -79,13 +53,15 @@ class CommandLimiter
 public:
   struct Result
   {
-    /// The last command that differed noticeably from its limited value.
-    std::optional<Clamp> clamped;
+    /// A command differed noticeably from its limited value.
+    bool clamped = false;
     /// The last joint whose actual position is noticeably outside its position limits.
     std::optional<OutOfRange> out_of_range;
     /// False if a state to start from or the position of a velocity command was busy, then the
     /// commands of this cycle must not be written.
     bool complete = true;
+    /// Command interface index of the last clamped command.
+    uint32_t last_clamped = 0;
   };
 
   /// Limits the commands of every joint that has limits enabled, a cycle moves them by at most
@@ -123,14 +99,12 @@ private:
     Unknown,
     Busy,
   };
-  /// The last limited command and, for a position, the velocity of its last step. A write without
-  /// time repeats the clamp of the last step, so it keeps the limit of that one.
+  /// The last limited command and, for a position, the velocity of its last step.
   struct Motion
   {
     bool primed = false;
     double previous = 0.0;
     double speed = 0.0;
-    Limit limit = Limit::Velocity;
   };
   struct Entry
   {
@@ -150,9 +124,8 @@ private:
 
   static Restart restart(Entry & entry) noexcept;
   /// `position` is the actual one of a velocity command with position limits, which still moves
-  /// by the previous command for `lag` seconds. Returns the limited command and, if clamped, what
-  /// clamped it.
-  static std::pair<double, Limit> limit(
+  /// by the previous command for `lag` seconds.
+  static double limit(
     Entry & entry, double goal, double period, double position, double lag) noexcept;
 
   /// The update and time of the last enforce that moved the joints.

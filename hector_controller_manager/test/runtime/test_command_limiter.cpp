@@ -306,8 +306,6 @@ TEST(CommandLimiter, a_joint_without_a_known_position_holds)
   component.state("j1/position", NaN);
   auto limiter = component.limiter();
   EXPECT_TRUE(std::isnan(component.limit(limiter, "j1/position", 5.0)));
-  ASSERT_TRUE(component.result.clamped);
-  EXPECT_EQ(component.result.clamped->limit, Limit::NoState);
   component.state("j1/position", 0.0);
   EXPECT_DOUBLE_EQ(component.limit(limiter, "j1/position", 5.0), 0.01);
 }
@@ -338,12 +336,9 @@ TEST(CommandLimiter, a_velocity_command_toward_a_position_limit_ends_the_next_pe
   EXPECT_DOUBLE_EQ(component.limit(limiter, "j1/velocity", 5.0), 5.0);
   component.state("j1/position", 0.99);
   EXPECT_DOUBLE_EQ(component.limit(limiter, "j1/velocity", 5.0), 1.0);
-  ASSERT_TRUE(component.result.clamped);
-  EXPECT_EQ(component.result.clamped->limit, Limit::Position);
+  EXPECT_TRUE(component.result.clamped);
   EXPECT_DOUBLE_EQ(component.limit(limiter, "j1/velocity", 5.0, 0.0), 1.0)
     << "a write without time";
-  ASSERT_TRUE(component.result.clamped);
-  EXPECT_EQ(component.result.clamped->limit, Limit::Position) << "the limit of the write before";
   component.state("j1/position", 1.0);
   EXPECT_DOUBLE_EQ(component.limit(limiter, "j1/velocity", 5.0), 0.0);
   EXPECT_TRUE(component.result.clamped);
@@ -447,39 +442,6 @@ TEST(CommandLimiter, an_effort_command_is_clamped_to_the_effort_limit)
   auto limiter = component.limiter();
   EXPECT_DOUBLE_EQ(component.limit(limiter, "j1/effort", 5.0), 3.0);
   EXPECT_DOUBLE_EQ(component.limit(limiter, "j1/effort", -5.0), -3.0);
-}
-
-// Each command clamps from rest at the first limit it reaches
-TEST(CommandLimiter, a_clamp_names_the_limit_that_applied)
-{
-  auto effort = limits(NaN, NaN, NaN);
-  effort.has_effort_limits = true;
-  effort.max_effort = 3.0;
-  const struct
-  {
-    JointLimits joint;
-    std::string command;
-    Limit limit;
-  } cases[] = {
-    {limits(-10, 10, 1.0), "position", Limit::Velocity},
-    {limits(-10, 10, 1.0, 2.0), "position", Limit::Acceleration},
-    {limits(-1, 1, NaN), "position", Limit::Position},
-    {limits(NaN, NaN, 2.0), "velocity", Limit::Velocity},
-    {limits(NaN, NaN, 2.0, 10.0), "velocity", Limit::Acceleration},
-    {effort, "effort", Limit::Effort},
-  };
-  for (const auto & [joint, command, limit] : cases)
-  {
-    Component component;
-    component.add("j1", joint, {command});
-    auto limiter = component.limiter();
-    component.limit(limiter, "j1/" + command, 5.0);
-    ASSERT_TRUE(component.result.clamped) << command;
-    EXPECT_EQ(component.result.clamped->limit, limit) << command;
-    component.limit(limiter, "j1/" + command, 5.0, 0.0);
-    ASSERT_TRUE(component.result.clamped) << command;
-    EXPECT_EQ(component.result.clamped->limit, limit) << command << " without time";
-  }
 }
 
 TEST(CommandLimiter, a_joint_with_disabled_limits_passes_unchanged)

@@ -457,7 +457,7 @@ TEST_F(ControllerManagerTest, a_joint_out_of_range_is_reported_when_it_leaves_an
     "Joint 'j1' of 'system' at -1.200 is below its lower limit -1.000, only commands back into "
     "the range pass";
   ASSERT_TRUE(eventually([&] { return log.contains(left); }, 10s)) << log.text();
-  EXPECT_TRUE(log.contains("last 'j1/position' at its velocity limit")) << log.text();
+  EXPECT_TRUE(log.contains("last 'j1/position'")) << log.text();
   // Two more diagnostics periods of one second while it stays out
   std::this_thread::sleep_for(2500ms);
   EXPECT_EQ(log.count(left), 1u) << log.text();

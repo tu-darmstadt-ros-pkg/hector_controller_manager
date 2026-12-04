@@ -613,13 +613,13 @@ struct LimitedRuntime
   std::unique_ptr<runtime::HardwareRuntime> hardware;
 };
 
-TEST(CommandLimitsRuntime, a_clamp_names_the_command_interface_and_the_limit_that_clamped_it)
+TEST(CommandLimitsRuntime, a_clamp_names_the_command_interface_it_clamped)
 {
   LimitedRuntime rig;
   EXPECT_EQ(rig.hardware->last_clamped(), "");
   ASSERT_EQ(rig.write(), IoResult::Ok);
   EXPECT_EQ(rig.hardware->stats().clamped(), 1u);
-  EXPECT_EQ(rig.hardware->last_clamped(), "'j1/position' at its velocity limit");
+  EXPECT_EQ(rig.hardware->last_clamped(), "j1/position");
 }
 
 TEST(CommandLimitsRuntime, a_skipped_write_does_not_advance_the_limits)
