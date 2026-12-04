@@ -417,9 +417,10 @@ void Supervisor::restart_readers()
   const auto selection = core::select_startup(
     model_, {readers.begin(), readers.end()}, true,
     rt_loop_.estop() ? std::optional<std::string>(estop_cause()) : std::nullopt);
-  for (const auto & entry : selection.skipped)
+  for (const auto & [reason, names] : selection.skipped)
   {
-    RCLCPP_WARN(logger_, "Restarting readers skips %s", entry.c_str());
+    RCLCPP_WARN(
+      logger_, "Restarting readers skips %s (%s)", core::text(names).c_str(), reason.c_str());
   }
   const auto start = core::intersection(selection.activate, readers);
   if (start.empty())
@@ -924,12 +925,16 @@ StartupSwitch Supervisor::startup_switch(
         return *rejection;
       }
       reconcile(deadline - MIN_VALIDATION_TIME);
-      const auto selection = core::select_startup(
-        model_, wanted, restore,
-        rt_loop_.estop() ? std::optional<std::string>(estop_cause()) : std::nullopt);
-      for (const auto & entry : selection.skipped)
+      const auto estop =
+        rt_loop_.estop() ? std::optional<std::string>(estop_cause()) : std::nullopt;
+      const auto selection = core::select_startup(model_, wanted, restore, estop);
+      RCLCPP_INFO_EXPRESSION(
+        logger_, !selection.estop_waits.empty(),
+        "Startup waits with %s for the release of the e-stop engaged by %s",
+        core::text(selection.estop_waits).c_str(), estop.value_or("").c_str());
+      for (const auto & [reason, names] : selection.skipped)
       {
-        RCLCPP_WARN(logger_, "Startup skips %s", entry.c_str());
+        RCLCPP_WARN(logger_, "Startup skips %s (%s)", core::text(names).c_str(), reason.c_str());
       }
       if (!selection.restart.empty())
       {

@@ -427,16 +427,21 @@ StartupSelection select_startup(
       }
       continue;
     }
+    if (estop_cause && estop_stops(it->second))
+    {
+      selection.estop_waits.insert(name);
+      continue;
+    }
     if (const auto reason = skip_reason(name))
     {
-      selection.skipped.push_back("'" + name + "' (" + *reason + ")");
+      selection.skipped[*reason].insert(name);
       continue;
     }
     // AUTO also starts the providers it needs, so one skipped provider skips its users
     const auto start = auto_start_set(model, name);
     if (const auto * rejection = std::get_if<Rejection>(&start))
     {
-      selection.skipped.push_back("'" + name + "' (" + rejection->reason + ")");
+      selection.skipped[rejection->reason].insert(name);
       continue;
     }
     const auto & members = std::get<Names>(start);
@@ -473,7 +478,7 @@ StartupSelection select_startup(
     }
     else
     {
-      selection.skipped.push_back("'" + name + "' (" + needs + ")");
+      selection.skipped[needs].insert(name);
     }
   }
   return selection;
