@@ -5,7 +5,7 @@
 - **STRICT** starts and stops exactly what the request names. Every provider a started controller
   needs must be active or started with it. Activating an active controller or deactivating an
   inactive one does nothing, so a repeated request does not fail.
-- **BEST_EFFORT** runs as STRICT and logs a warning.
+- **BEST_EFFORT** runs as STRICT and logs a warning the first time.
 - **AUTO** also starts the inactive providers a started controller needs, transitively.
 - **FORCE_AUTO** is AUTO that also stops the active controllers claiming an interface the started
   ones need, together with their users.

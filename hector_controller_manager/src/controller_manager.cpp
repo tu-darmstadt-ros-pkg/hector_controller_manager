@@ -755,8 +755,9 @@ void ControllerManager::switch_controller_service_cb(
       break;
     case 0:
     case SwitchController::Request::BEST_EFFORT:
-      RCLCPP_WARN(
-        get_logger(), "BEST_EFFORT and strictness 0 are not supported, the switch runs as STRICT");
+      RCLCPP_WARN_EXPRESSION(
+        get_logger(), !strictness_warned_.exchange(true),
+        "BEST_EFFORT and strictness 0 are not supported, the switch runs as STRICT");
       switch_request.strictness = core::Strictness::Strict;
       break;
     default:

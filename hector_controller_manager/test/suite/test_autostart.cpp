@@ -342,8 +342,12 @@ TEST_P(Autostart, a_hardware_reactivation_while_engaged_restores_only_the_broadc
   EXPECT_TRUE(eventually([&] { return log.contains("Startup restarts 'jsb'"); })) << log.text();
   EXPECT_TRUE(eventually([&] { return active("jsb"); }));
   EXPECT_FALSE(active("base_vel"));
-  EXPECT_TRUE(log.contains(
-    "Startup skips 'base_vel' (e-stop engaged by '" + topic("a") + "', it sent no message yet)"))
+  const std::string waits = log.first("Startup waits with ");
+  EXPECT_NE(waits.find("'base_vel'"), std::string::npos) << log.text();
+  EXPECT_NE(
+    waits.find(
+      "for the release of the e-stop engaged by '" + topic("a") + "', it sent no message yet"),
+    std::string::npos)
     << log.text();
 }
 

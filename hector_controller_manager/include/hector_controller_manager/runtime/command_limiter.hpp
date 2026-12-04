@@ -17,11 +17,13 @@
 
 #include <atomic>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "hardware_interface/handle.hpp"
 #include "hardware_interface/hardware_info.hpp"
+#include "hector_controller_manager/runtime/hardware_stats.hpp"
 #include "joint_limits/joint_limits.hpp"
 
 namespace hector_controller_manager::runtime
@@ -53,8 +55,8 @@ public:
   {
     /// A command differed noticeably from its limited value.
     bool clamped = false;
-    /// The actual position of a joint is noticeably outside its position limits.
-    bool out_of_range = false;
+    /// The last joint whose actual position is noticeably outside its position limits.
+    std::optional<OutOfRange> out_of_range;
     /// False if a state to start from or the position of a velocity command was busy, then the
     /// commands of this cycle must not be written.
     bool complete = true;

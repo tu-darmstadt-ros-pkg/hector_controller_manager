@@ -802,8 +802,8 @@ TEST_F(SupervisorFailures, a_failure_while_engaged_is_not_blamed_on_the_estop)
   EXPECT_FALSE(log.contains("stopped by the e-stop"));
 }
 
-// The e-stop stops the protected provider through its writer, the log names that writer
-TEST_F(SupervisorFailures, the_estop_names_the_writer_through_which_it_stopped_a_protected_provider)
+// The e-stop stops the protected provider through its writer, one line names both
+TEST_F(SupervisorFailures, the_estop_logs_every_controller_it_stopped_in_one_line)
 {
   load_and_configure("p", "test/Provider", true);
   load_and_configure("u", "test/User");
@@ -811,9 +811,9 @@ TEST_F(SupervisorFailures, the_estop_names_the_writer_through_which_it_stopped_a
   const testing::LogCapture log;
   engage();
   ASSERT_TRUE(eventually([&] { return controller("p")->state == core::Lifecycle::Inactive; }));
-  EXPECT_TRUE(log.contains("Controller 'u' stopped by the e-stop")) << log.text();
-  EXPECT_TRUE(log.contains("Controller 'p' stopped with controller 'u', which writes 'p/x'"))
-    << log.text();
+  EXPECT_TRUE(log.contains("E-stop stopped 'p', 'u'")) << log.text();
+  EXPECT_FALSE(log.contains("stopped by the e-stop")) << log.text();
+  EXPECT_FALSE(log.contains("stopped with controller")) << log.text();
 }
 
 // A short engage stops a in RT while a slow load holds the supervisor past the autostart's

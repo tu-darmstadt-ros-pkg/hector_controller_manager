@@ -120,10 +120,18 @@ double stopping_speed(const joint_limits::JointLimits & limits, double distance,
 }
 
 /// Noticeably outside the position limits, never for NaN.
-bool outside(const joint_limits::JointLimits & limits, double position)
+std::optional<OutOfRange> outside(
+  const joint_limits::JointLimits & limits, uint32_t interface, double position)
 {
-  return position < limits.min_position - RANGE_TOLERANCE ||
-         position > limits.max_position + RANGE_TOLERANCE;
+  if (position < limits.min_position - RANGE_TOLERANCE)
+  {
+    return OutOfRange{interface, position, limits.min_position};
+  }
+  if (position > limits.max_position + RANGE_TOLERANCE)
+  {
+    return OutOfRange{interface, position, limits.max_position};
+  }
+  return std::nullopt;
 }
 
 /// NaN without a state, nothing while the state is busy.
@@ -339,9 +347,13 @@ CommandLimiter::Result CommandLimiter::enforce(
     }
     if (entry.kind == Kind::Position && entry.limits.has_position_limits)
     {
-      result.out_of_range =
-        result.out_of_range ||
-        outside(entry.limits, actual(entry.position).value_or(entry.limits.min_position));
+      if (
+        const auto range = outside(
+          entry.limits, entry.interface,
+          actual(entry.position).value_or(entry.limits.min_position)))
+      {
+        result.out_of_range = range;
+      }
     }
     double position = std::numeric_limits<double>::quiet_NaN();
     if (entry.kind == Kind::Velocity && entry.limits.has_position_limits)
@@ -354,7 +366,10 @@ CommandLimiter::Result CommandLimiter::enforce(
       }
       position = *state;
       motion.primed = motion.primed && std::isfinite(position);
-      result.out_of_range = result.out_of_range || outside(entry.limits, position);
+      if (const auto range = outside(entry.limits, entry.interface, position))
+      {
+        result.out_of_range = range;
+      }
     }
     if (!motion.primed && entry.kind != Kind::Effort)
     {

@@ -241,7 +241,10 @@ TEST(CommandLimiter, a_joint_outside_its_range_holds_or_moves_back_at_the_limite
   component.state("j1/position", 1.05);
   auto limiter = component.limiter();
   EXPECT_DOUBLE_EQ(component.limit(limiter, "j1/position", 2.0), 1.05);
-  EXPECT_TRUE(component.result.out_of_range);
+  ASSERT_TRUE(component.result.out_of_range);
+  EXPECT_EQ(component.result.out_of_range->interface, 0u);
+  EXPECT_DOUBLE_EQ(component.result.out_of_range->position, 1.05);
+  EXPECT_DOUBLE_EQ(component.result.out_of_range->limit, 1.0);
   EXPECT_DOUBLE_EQ(component.limit(limiter, "j1/position", 0.0), 1.04);
   component.state("j1/position", 0.9);
   component.limit(limiter, "j1/position", 0.0);
@@ -252,6 +255,8 @@ TEST(CommandLimiter, a_joint_outside_its_range_holds_or_moves_back_at_the_limite
   below.state("j1/position", -1.05);
   auto lower = below.limiter();
   EXPECT_DOUBLE_EQ(below.limit(lower, "j1/position", -2.0), -1.05);
+  ASSERT_TRUE(below.result.out_of_range);
+  EXPECT_DOUBLE_EQ(below.result.out_of_range->limit, -1.0);
   EXPECT_DOUBLE_EQ(below.limit(lower, "j1/position", 0.0), -1.04);
 }
 
@@ -632,7 +637,9 @@ TEST(CommandLimiter, a_velocity_joint_past_its_position_limit_is_out_of_range)
   EXPECT_FALSE(component.result.out_of_range);
   component.state("j1/position", 1.01);
   component.limit(limiter, "j1/velocity", -0.1);
-  EXPECT_TRUE(component.result.out_of_range);
+  ASSERT_TRUE(component.result.out_of_range);
+  EXPECT_DOUBLE_EQ(component.result.out_of_range->position, 1.01);
+  EXPECT_DOUBLE_EQ(component.result.out_of_range->limit, 1.0);
 }
 
 TEST(CommandLimiter, parameters_tighten_the_urdf_limits_and_add_an_acceleration_limit)

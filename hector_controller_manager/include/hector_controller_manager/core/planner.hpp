@@ -75,8 +75,10 @@ struct StartupSelection
   Names activate;
   /// Running pure readers the switch restarts, because they would now read more best effort states.
   Names restart;
-  /// "'name' (reason)" for each controller left out.
-  std::vector<std::string> skipped;
+  /// Unprotected command claimers left out while the e-stop is engaged.
+  Names estop_waits;
+  /// The controllers left out for another reason, by the reason.
+  std::map<std::string, Names> skipped;
 };
 
 /// What the startup's AUTO switch activates of `wanted`. It leaves out a controller that is

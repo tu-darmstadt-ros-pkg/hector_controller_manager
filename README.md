@@ -209,9 +209,10 @@ controller_manager:
 - RT applies the limits when it copies the commands to the plugin, see the hardware handles below.
   They count the cycles that clamped a command and the cycles that command a joint more than 5 mm
   or mrad outside its range, which sensor noise at a limit does not reach. The diagnostics report
-  both per component as `clamped_cycles` and `out_of_range_cycles`, and the manager logs a warning
-  once per diagnostics period while they grow. A cycle in which a handle is busy skips the write and
-  counts as skipped.
+  both per component as `clamped_cycles` and `out_of_range_cycles`. The manager logs a warning once
+  per diagnostics period while the clamps grow, naming the command interface clamped last. It logs
+  once when a joint leaves its range, with its position and the limit, and once when it is back,
+  one joint at a time. A cycle in which a handle is busy skips the write and counts as skipped.
 
 The default is on, as upstream, so a controller that commands a jump cannot move a joint faster
 than its URDF allows. Only the copy for the plugin is limited, so a goal that a controller writes
@@ -261,7 +262,7 @@ other than 0 or `update_rate` and an asynchronous component whose `scheduling_po
 Hardware that an embedding process creates through its own factory, as gz_ros2_control does, is
 not pinned, the manager does not own that loader and cannot know the library path. That is
 harmless today, GazeboSimSystem registers no pre-shutdown callback.
-A BEST_EFFORT switch runs as STRICT and logs a warning.
+A BEST_EFFORT switch runs as STRICT and logs a warning the first time.
 STRICT accepts redundant requests, activating an active controller and deactivating an inactive one
 do nothing, so a spawner that repeats a request does not fail. Naming an active controller in both
 lists restarts it. AUTO also starts the inactive providers a started controller needs and restarts

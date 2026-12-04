@@ -125,8 +125,9 @@ relaxed.
 | `time_ns_`, `period_ns_` | `CycleStamp` | rlx, an async cycle publishes them |
 | `call_` | `HangWatch` | rlx |
 | `switching_` | `HangWatch` | rel, acq |
-| `read_seconds_`, `write_seconds_`, `skipped_`, `out_of_range_` | `HardwareStats` | rlx |
+| `read_seconds_`, `write_seconds_`, `skipped_` | `HardwareStats` | rlx |
 | `clamped_`, `last_clamped_` | `HardwareStats` | rel, acq for the count, rlx index |
+| `out_of_range_`, `range_interface_`, `range_position_`, `range_limit_` | `HardwareStats` | rel, acq for the count, rlx record |
 | `lifecycle_` | `HardwareRuntime` | rel, acq |
 | `claim_words_[]`, `updates_` | `ShadowHandles` | rlx, the gate orders an owner copy |
 | `published_`, `rt_state_`, `rt_updated_`, `rt_cycle_open_`, `waiting_` | `PlanSlot` | sc |

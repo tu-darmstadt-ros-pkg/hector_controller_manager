@@ -215,6 +215,9 @@ private:
   std::atomic<bool> initialization_failed_{false};
   /// Cleared by an incomplete shutdown, which may run on several threads.
   std::atomic<bool> stopped_cleanly_{true};
+  /// The switch service warns about an unsupported strictness only once, the CLI and RViz send it
+  /// on every switch.
+  std::atomic<bool> strictness_warned_{false};
   RequestThreads requests_;
   std::unique_ptr<Startup> startup_;
   /// Its thread runs until shutdown.
