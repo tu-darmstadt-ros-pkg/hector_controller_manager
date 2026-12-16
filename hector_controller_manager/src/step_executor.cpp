@@ -15,7 +15,7 @@
 #include "hector_controller_manager/step_executor.hpp"
 
 #include <limits>
-#include <set>
+#include <map>
 #include <string>
 
 #include "hector_controller_manager/leak.hpp"
@@ -260,21 +260,25 @@ std::string StepExecutor::await_fresh_states(
   const core::Claims & claims, Clock::time_point deadline)
 {
   const core::InterfaceIndex index(model_);
-  std::set<std::string> providers;
+  std::map<std::string, uint64_t> providers;
   for (const auto & interface : claims.state)
   {
     const auto * owner = index.state(interface);
     if (owner && owner->kind == core::InterfaceOwner::Kind::HardwareState)
     {
-      providers.insert(owner->owner);
+      providers.emplace(owner->owner, entities_.hardware.at(owner->owner)->reads_begun());
     }
   }
   const auto stale = [&]
   {
     std::string names;
-    for (const auto & name : providers)
+    for (const auto & [name, begun] : providers)
     {
-      if (!entities_.hardware.at(name)->states_fresh())
+      // A faulted component reads no more, and its fault stops the controller right after
+      const auto & hardware = *entities_.hardware.at(name);
+      if (
+        hardware.fault() == core::HardwareFault::None &&
+        (!hardware.states_fresh() || !hardware.states_read_since(begun)))
       {
         names += (names.empty() ? "'" : ", '") + name + "'";
       }
@@ -290,13 +294,12 @@ core::Outcome StepExecutor::activate_controller(
 {
   auto * controller = entities_.controllers.at(activate.controller).get();
   const std::string name = activate.controller;
-  // Until its first read a reactivated component still shows the states of before, and a
-  // controller seeded from them drives the joints back to where they were
+  // A controller seeded from states older than its activation drives the joints back to them
   if (const auto stale = await_fresh_states(activate.claims, deadline); !stale.empty())
   {
     return core::call_outcome(
       CallResult::Failure, Lifecycle::Inactive,
-      "Hardware " + stale + " delivered no read since its last transition");
+      "Hardware " + stale + " delivered no read since the activation began");
   }
   auto handles = entities_.handles_of(activate.claims);
   auto released = releasable(model_, entities_, activate.claims);

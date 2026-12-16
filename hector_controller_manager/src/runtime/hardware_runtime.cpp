@@ -173,6 +173,11 @@ bool HardwareRuntime::states_fresh() const noexcept
   return fresh_generation_.load(std::memory_order_acquire) == generation();
 }
 
+bool HardwareRuntime::states_read_since(uint64_t begun) const noexcept
+{
+  return copied_number_.load(std::memory_order_acquire) > begun;
+}
+
 void HardwareRuntime::publish_state(Lifecycle state)
 {
   plugin_->set_lifecycle_state(primary_state(state));
@@ -494,6 +499,7 @@ IoResult HardwareRuntime::io(
     shadows_.written();
   }
   const char * name = write ? "write" : "read";
+  const uint64_t number = write ? 0 : reads_begun_.fetch_add(1, std::memory_order_acq_rel) + 1;
   const auto start = Clock::now();
   return_type result = return_type::ERROR;
   bool threw = false;
@@ -523,6 +529,7 @@ IoResult HardwareRuntime::io(
     if (!write)
     {
       read_generation_.store(generation(), std::memory_order_release);
+      read_number_.store(number, std::memory_order_release);
     }
     return IoResult::Ok;
   }
@@ -579,6 +586,7 @@ void HardwareRuntime::copy_states() noexcept
     return;
   }
   // The read ran before this copy, so the shadows now hold its states
+  copied_number_.store(read_number_.load(std::memory_order_acquire), std::memory_order_release);
   if (const uint64_t current = generation();
       read_generation_.load(std::memory_order_acquire) == current)
   {

@@ -498,10 +498,43 @@ TEST_F(ReactivatedSupervisorTest, an_activation_fails_without_a_read_by_its_dead
   const auto response = switch_controllers({"controller"}, {}, std::chrono::milliseconds(200));
   EXPECT_FALSE(response.ok);
   EXPECT_NE(
-    response.message.find("Hardware 'system' delivered no read since its last transition"),
+    response.message.find("Hardware 'system' delivered no read since the activation began"),
     std::string::npos)
     << response.message;
   EXPECT_EQ(state_of_controller(), core::Lifecycle::Inactive);
+}
+
+// An offset calibration changes the plugin's states between two reads
+TEST_F(SupervisorTest, a_controller_starts_from_a_read_after_a_change_without_a_transition)
+{
+  observed_.position = 1.0;
+  ASSERT_TRUE(cycles(3));
+  observed_.hold_reads = true;
+  ASSERT_TRUE(cycles(2));
+  observed_.position = 2.0;
+  auto activation = std::async(std::launch::async, [this] { return activate(); });
+  EXPECT_EQ(activation.wait_for(testing::SLACK), std::future_status::timeout);
+  observed_.hold_reads = false;
+  ASSERT_TRUE(activation.get());
+  EXPECT_EQ(observed_.position_at_activation.load(), 2.0);
+}
+
+// The fault stops the started controller, so the supervisor restarts a reader without the component
+TEST_F(SupervisorTest, an_activation_waiting_for_a_read_goes_on_when_the_component_faults)
+{
+  ASSERT_TRUE(cycles(3));
+  observed_.hold_reads = true;
+  auto activation =
+    std::async(std::launch::async, [this] { return switch_controllers({"controller"}, {}); });
+  EXPECT_EQ(activation.wait_for(testing::SLACK), std::future_status::timeout);
+  observed_.fail_read = true;
+  observed_.hold_reads = false;
+  const auto response = activation.get();
+  EXPECT_FALSE(response.ok);
+  EXPECT_NE(
+    response.message.find("'controller' stopped after its activation with hardware 'system'"),
+    std::string::npos)
+    << response.message;
 }
 
 void SupervisorTest::deactivates_under_an_active_reader()
