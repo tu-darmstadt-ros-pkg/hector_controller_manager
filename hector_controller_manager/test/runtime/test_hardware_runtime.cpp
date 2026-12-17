@@ -960,6 +960,50 @@ TEST_F(HardwareRuntimeTest, an_async_read_is_fresh_once_rt_copied_it)
   EXPECT_TRUE(runtime_->states_fresh());
 }
 
+TEST_F(HardwareRuntimeTest, the_states_are_read_since_a_mark_only_after_a_later_read_was_copied)
+{
+  const rclcpp::Time time(0, 0, RCL_STEADY_TIME);
+  const rclcpp::Duration period(0, 0);
+  ASSERT_EQ(runtime_->rt_read(time, period), IoResult::Ok);
+  const uint64_t begun = runtime_->reads_begun();
+  EXPECT_TRUE(runtime_->states_fresh());
+  EXPECT_FALSE(runtime_->states_read_since(begun));
+  script_.read = return_type::ERROR;
+  ASSERT_EQ(runtime_->rt_read(time, period), IoResult::Error);
+  EXPECT_FALSE(runtime_->states_read_since(begun));
+}
+
+TEST_F(HardwareRuntimeTest, a_sync_read_after_a_mark_reaches_the_handles)
+{
+  const rclcpp::Time time(0, 0, RCL_STEADY_TIME);
+  const rclcpp::Duration period(0, 0);
+  ASSERT_EQ(runtime_->rt_read(time, period), IoResult::Ok);
+  const uint64_t begun = runtime_->reads_begun();
+  ASSERT_EQ(runtime_->rt_read(time, period), IoResult::Ok);
+  EXPECT_TRUE(runtime_->states_read_since(begun));
+}
+
+TEST_F(HardwareRuntimeTest, an_async_read_begun_before_a_mark_does_not_count_for_it)
+{
+  start(true);
+  const rclcpp::Time time(0, 0, RCL_STEADY_TIME);
+  const rclcpp::Duration period(0, 0);
+  read_gate_.close();
+  runtime_->rt_trigger(time, period);
+  ASSERT_TRUE(read_gate_.holds());
+  const uint64_t begun = runtime_->reads_begun();
+  read_gate_.open();
+  run([] {});
+  runtime_->rt_read(time, period);
+  EXPECT_TRUE(runtime_->states_fresh());
+  EXPECT_FALSE(runtime_->states_read_since(begun));
+  runtime_->rt_trigger(time, period);
+  run([] {});
+  EXPECT_FALSE(runtime_->states_read_since(begun));
+  runtime_->rt_read(time, period);
+  EXPECT_TRUE(runtime_->states_read_since(begun));
+}
+
 TEST_F(HardwareRuntimeTest, a_throwing_read_names_the_exception)
 {
   script_.throw_on_read = true;
