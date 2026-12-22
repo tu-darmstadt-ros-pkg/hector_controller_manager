@@ -132,6 +132,9 @@ public:
   /// A read since the last lifecycle transition succeeded and reached the controllers' handles, so
   /// they hold no state from before that transition.
   bool states_fresh() const noexcept;
+  uint64_t reads_begun() const noexcept { return reads_begun_.load(std::memory_order_acquire); }
+  /// A read begun after the first `begun` reads succeeded and reached the controllers' handles.
+  bool states_read_since(uint64_t begun) const noexcept;
   const HardwareStats & stats() const noexcept { return stats_; }
   /// The command interface the limits clamped last, empty before any clamp.
   std::string last_clamped() const;
@@ -220,6 +223,10 @@ private:
   /// thread and by RT, read by every thread.
   std::atomic<uint64_t> read_generation_{0};
   std::atomic<uint64_t> fresh_generation_{0};
+  /// Numbers of the last read begun, the last successful one and the last one copied.
+  std::atomic<uint64_t> reads_begun_{0};
+  std::atomic<uint64_t> read_number_{0};
+  std::atomic<uint64_t> copied_number_{0};
   Scheduling owner_scheduling_;
   HangWatch hang_;
   WriteBlock write_block_;
