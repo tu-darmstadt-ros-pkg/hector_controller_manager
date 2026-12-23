@@ -14,6 +14,9 @@
 
 #include "hector_controller_manager/runtime/rt_loop.hpp"
 
+#include <cstdio>
+#include <string>
+
 #include "hector_controller_manager/introspection.hpp"
 #include "hector_controller_manager/runtime/controller_runtime.hpp"
 #include "hector_controller_manager/runtime/hardware_runtime.hpp"
@@ -22,6 +25,13 @@ namespace hector_controller_manager::runtime
 {
 namespace
 {
+std::string format_ms(double seconds)
+{
+  char text[32];
+  std::snprintf(text, sizeof(text), "%.1f ms", seconds * 1e3);
+  return text;
+}
+
 /// Leaves the plan slot on every return path.
 class Call
 {
@@ -192,6 +202,46 @@ void RtLoop::write(const rclcpp::Time & time, const rclcpp::Duration & period) n
   const Clock::duration open = open_cycle(Clock::now());
   cycle_seconds_.store(std::chrono::duration<double>(open).count(), std::memory_order_relaxed);
   cycle_start_.store(0, std::memory_order_relaxed);
+}
+
+std::string RtLoop::describe_last_cycle()
+{
+  const ThreadRole::Call in_rt(rt_);
+  const Call call(slot_);
+  const std::string * slowest = nullptr;
+  const char * part = "";
+  double slowest_seconds = 0.0;
+  const auto consider = [&](const std::string & name, const char * what, double seconds)
+  {
+    if (seconds > slowest_seconds)
+    {
+      slowest = &name;
+      part = what;
+      slowest_seconds = seconds;
+    }
+  };
+  if (call.plan())
+  {
+    for (const auto & hardware : call.plan()->hardware)
+    {
+      // An async component runs its I/O on its own thread, outside the cycle
+      if (!hardware.runtime->is_async())
+      {
+        consider(hardware.runtime->name(), "read", hardware.runtime->stats().read_seconds());
+        consider(hardware.runtime->name(), "write", hardware.runtime->stats().write_seconds());
+      }
+    }
+    for (const auto & controller : call.plan()->controllers)
+    {
+      consider(controller.runtime->name(), "update", controller.runtime->update_seconds());
+    }
+  }
+  std::string text = "the last cycle took " + format_ms(cycle_seconds());
+  if (slowest)
+  {
+    text += ", longest '" + *slowest + "' " + part + " " + format_ms(slowest_seconds);
+  }
+  return text;
 }
 
 }  // namespace hector_controller_manager::runtime

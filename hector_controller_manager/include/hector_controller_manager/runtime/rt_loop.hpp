@@ -18,6 +18,7 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <string>
 
 #include "hector_controller_manager/runtime/doorbell.hpp"
 #include "hector_controller_manager/runtime/io_gate.hpp"
@@ -67,6 +68,9 @@ public:
 
   /// Seconds the last read, update and write took together.
   double cycle_seconds() const noexcept { return cycle_seconds_.load(std::memory_order_relaxed); }
+  /// RT, between cycles. How long the last cycle took and what in it took longest, to name the
+  /// cause of an overrun. Allocates.
+  std::string describe_last_cycle();
   /// Any thread. How long RT has been in the cycle its last read opened, zero between cycles.
   Clock::duration open_cycle(Clock::time_point now) const noexcept
   {

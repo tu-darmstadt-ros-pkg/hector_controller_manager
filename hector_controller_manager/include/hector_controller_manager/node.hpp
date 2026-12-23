@@ -17,6 +17,7 @@
 
 #include <chrono>
 #include <functional>
+#include <string>
 
 #include "rclcpp/clock.hpp"
 #include "rclcpp/duration.hpp"
@@ -36,10 +37,11 @@ void run_on_ros_clock(
 
 /// The control loop on the steady clock, paced like upstream ros2_control_node. Cycles keep a fixed
 /// schedule, each gets the measured period, and a late cycle skips the cycles it missed instead of
-/// catching up in a burst. Returns once `running` is false.
+/// catching up in a burst, and the overrun warning names what `describe_last_cycle` says. Returns
+/// once `running` is false.
 void run_on_steady_clock(
   std::chrono::nanoseconds period, const std::function<bool()> & running, const Cycle & cycle,
-  const rclcpp::Logger & logger);
+  const std::function<std::string()> & describe_last_cycle, const rclcpp::Logger & logger);
 
 class ControllerManager;
 

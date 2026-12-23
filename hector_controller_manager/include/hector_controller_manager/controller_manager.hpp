@@ -73,6 +73,8 @@ public:
   void read(const rclcpp::Time & time, const rclcpp::Duration & period);
   void update(const rclcpp::Time & time, const rclcpp::Duration & period);
   void write(const rclcpp::Time & time, const rclcpp::Duration & period);
+  /// On the RT thread between cycles, what the last cycle spent its time on.
+  std::string describe_last_cycle() { return supervisor_->rt().describe_last_cycle(); }
 
   unsigned int get_update_rate() const { return supervisor_->config().update_rate; }
   /// Call on the control loop thread before its first cycle, as ros2_control_node does, so it runs

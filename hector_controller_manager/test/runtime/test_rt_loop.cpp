@@ -15,7 +15,11 @@
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <chrono>
+#include <cstdio>
 #include <memory>
+#include <string>
+#include <thread>
 
 #include "fakes.hpp"
 #include "hardware_interface/system_interface.hpp"
@@ -60,6 +64,16 @@ public:
 
 private:
   std::atomic<int> & updates_;
+};
+
+class Sleeping : public testing::NoInterfaces<>
+{
+public:
+  controller_interface::return_type update(const rclcpp::Time &, const rclcpp::Duration &) override
+  {
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    return controller_interface::return_type::OK;
+  }
 };
 
 using RtLoopTest = ::testing::Test;
@@ -190,6 +204,43 @@ TEST_F(RtLoopTest, an_engage_released_before_the_first_plan_stops_no_later_start
   slot.publish(nullptr);
   loop.read(time, period);
   b->set_plugin(nullptr);
+}
+
+// An overrun warning names what the late cycle spent its time on
+TEST_F(RtLoopTest, the_last_cycle_names_its_slowest_controller)
+{
+  std::atomic<int> updates{0};
+  auto quick =
+    std::make_shared<ControllerRuntime>("quick", "test/Counting", std::make_shared<IoGate>());
+  quick->set_plugin(testing::initialized(std::make_shared<Counting>(updates), "quick"));
+  auto slow =
+    std::make_shared<ControllerRuntime>("slow", "test/Sleeping", std::make_shared<IoGate>());
+  slow->set_plugin(testing::initialized(std::make_shared<Sleeping>(), "slow"));
+
+  Doorbell bell;
+  PlanSlot slot(bell);
+  RtLoop loop(slot, bell, std::chrono::milliseconds(100));
+  Plan p1;
+  p1.generation = 1;
+  p1.controllers.push_back({quick.get(), 1, {{0, 1}, {0, 0}}, false});
+  p1.controllers.push_back({slow.get(), 1, {{1, 2}, {0, 0}}, false});
+  p1.scope_controllers = {0, 1};
+
+  const rclcpp::Time time(0, 0, RCL_STEADY_TIME);
+  const rclcpp::Duration period(0, 1000000);
+  slot.publish(&p1);
+  loop.read(time, period);
+  loop.update(time, period);
+  loop.write(time, period);
+  const std::string text = loop.describe_last_cycle();
+  EXPECT_NE(text.find("longest 'slow' update 2"), std::string::npos) << text;
+  double cycle_ms = 0.0;
+  ASSERT_EQ(std::sscanf(text.c_str(), "the last cycle took %lf ms", &cycle_ms), 1) << text;
+  EXPECT_GE(cycle_ms, 20.0) << text;
+  slot.publish(nullptr);
+  loop.read(time, period);
+  quick->set_plugin(nullptr);
+  slow->set_plugin(nullptr);
 }
 
 }  // namespace
