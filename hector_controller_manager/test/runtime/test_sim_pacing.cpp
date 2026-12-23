@@ -162,6 +162,7 @@ TEST(SteadyPacing, an_overrun_skips_the_missed_cycles_and_gets_the_measured_peri
         stall_end = std::chrono::steady_clock::now();
       }
     },
+    [] { return std::string("the last cycle took 105.0 ms"); },
     rclcpp::get_logger("steady_pacing"));
   EXPECT_GE(periods[STALLED], 105 * MS) << "the measured period";
   int within_30ms = 0;
@@ -180,6 +181,8 @@ TEST(SteadyPacing, an_overrun_skips_the_missed_cycles_and_gets_the_measured_peri
     1)
     << log.text();
   EXPECT_GE(late_ms, 95.0) << warning;
+  EXPECT_NE(warning.find("skipped, the last cycle took 105.0 ms"), std::string::npos)
+    << "the warning did not say what the late cycle spent its time on: " << warning;
 }
 
 }  // namespace

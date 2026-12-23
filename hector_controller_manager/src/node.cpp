@@ -92,7 +92,7 @@ void run_on_ros_clock(
 
 void run_on_steady_clock(
   std::chrono::nanoseconds period, const std::function<bool()> & running, const Cycle & cycle,
-  const rclcpp::Logger & logger)
+  const std::function<std::string()> & describe_last_cycle, const rclcpp::Logger & logger)
 {
   rclcpp::Clock clock(RCL_STEADY_TIME);
   rclcpp::Time previous = clock.now();
@@ -107,8 +107,10 @@ void run_on_steady_clock(
       const auto missed = late / period + 1;
       next += missed * period;
       RCLCPP_WARN_THROTTLE(
-        logger, clock, 1000, "The control loop overran its period by %.1f ms, %ld cycles skipped",
-        std::chrono::duration<double, std::milli>(late).count(), static_cast<long>(missed));
+        logger, clock, 1000,
+        "The control loop overran its period by %.1f ms, %ld cycles skipped, %s",
+        std::chrono::duration<double, std::milli>(late).count(), static_cast<long>(missed),
+        describe_last_cycle().c_str());
     }
     std::this_thread::sleep_until(next);
     if (!running())
@@ -154,7 +156,8 @@ int run_node(int argc, char ** argv)
       }
       else
       {
-        run_on_steady_clock(period, running, cycle, cm->get_logger());
+        run_on_steady_clock(
+          period, running, cycle, [&cm] { return cm->describe_last_cycle(); }, cm->get_logger());
       }
     });
 
