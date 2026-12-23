@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -271,7 +272,15 @@ void run(int joints, const Options & options)
     }
   }
   config.lock_memory = options.lock;
-  config.scheduler.realtime_kernel = [&options] { return options.fifo; };
+  if (!options.fifo)
+  {
+    // Stands in for a kernel that refuses SCHED_FIFO, so --lock 1 alone keeps SCHED_OTHER
+    config.scheduler.set_policy = [](int, int)
+    {
+      errno = EPERM;
+      return false;
+    };
+  }
   Host host(joints, options.command, config.update_rate);
   Supervisor supervisor(config, host, rclcpp::get_logger("bench"), nullptr);
 

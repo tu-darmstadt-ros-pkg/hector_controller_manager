@@ -42,4 +42,4 @@ a plugin call holds the component. Growing clamped cycles mean a controller comm
 joint limits.
 
 **Realtime Scheduling** is ERROR while the control loop or an async owner runs without SCHED_FIFO,
-for example "no realtime kernel". In an embedding process only the async owners count.
+for example because the kernel refused it. In an embedding process only the async owners count.

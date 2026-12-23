@@ -79,35 +79,26 @@ protected:
   testing::LogCapture log_;
 };
 
-TEST_P(Scheduling, without_a_realtime_kernel_it_logs_once_and_reports_an_error)
+// A fully preemptible kernel without PREEMPT_RT, as on Athena, still grants SCHED_FIFO
+TEST_P(Scheduling, without_a_realtime_kernel_every_thread_still_runs_fifo)
 {
-  start_on_kernel(false, false);
+  start_on_kernel(false, true);
   supervisor_->schedule_control_loop();
   EXPECT_EQ(log_.count("No realtime kernel"), 1u) << log_.text();
   EXPECT_FALSE(log_.contains("Could not enable")) << log_.text();
   const auto stat = report();
-  EXPECT_EQ(stat.level, DiagnosticStatus::ERROR);
-  EXPECT_NE(
-    stat.message.find("The control loop runs without SCHED_FIFO, no realtime kernel"),
-    std::string::npos)
-    << stat.message;
-  EXPECT_EQ(value(stat, "control_loop.scheduling"), "SCHED_OTHER 0, no realtime kernel");
-  EXPECT_EQ(
-    stat.message.find("The owner of 'system' runs without SCHED_FIFO, no realtime kernel") !=
-      std::string::npos,
-    GetParam())
-    << stat.message;
-  EXPECT_EQ(value(stat, "system.scheduling") != "missing", GetParam());
+  EXPECT_EQ(stat.level, DiagnosticStatus::OK) << stat.message;
+  EXPECT_EQ(value(stat, "control_loop.scheduling"), "SCHED_FIFO 50");
+  EXPECT_EQ(value(stat, "system.scheduling") == "SCHED_FIFO 50", GetParam());
 }
 
-TEST_P(Scheduling, a_refused_fifo_on_a_realtime_kernel_is_an_error_with_the_reason)
+TEST_P(Scheduling, a_refused_fifo_is_an_error_with_the_reason)
 {
-  start_on_kernel(true, false);
+  start_on_kernel(false, false);
   supervisor_->schedule_control_loop();
   const std::string refused =
     "runs without SCHED_FIFO, the kernel refused SCHED_FIFO at priority 50: Operation not "
     "permitted";
-  EXPECT_FALSE(log_.contains("No realtime kernel")) << log_.text();
   EXPECT_TRUE(log_.contains(
     "Could not enable FIFO RT scheduling policy for the control loop, the kernel refused "
     "SCHED_FIFO at priority 50: Operation not permitted"))

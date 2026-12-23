@@ -37,7 +37,6 @@
 #include "log_capture.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_environment.hpp"
-#include "realtime_tools/realtime_helpers.hpp"
 
 namespace hector_controller_manager::runtime
 {
@@ -731,7 +730,7 @@ TEST_F(HardwareRuntimeTest, an_async_owner_runs_on_the_cores_of_its_urdf)
   ASSERT_TRUE(hardware->owner().wait(job, Clock::now() + std::chrono::seconds(5)));
   EXPECT_EQ(CPU_COUNT(&pinned), 1);
   EXPECT_TRUE(CPU_ISSET(core, &pinned));
-  if (realtime_tools::has_realtime_kernel() && policy == SCHED_FIFO)
+  if (policy == SCHED_FIFO)
   {
     EXPECT_EQ(param.sched_priority, 49);
   }
@@ -749,7 +748,7 @@ TEST_F(HardwareRuntimeTest, an_async_owner_asks_for_fifo_below_the_control_loop)
     testing::hardware_info("fifo", true), [](const auto &, auto) {});
   std::vector<std::pair<int, int>> asked;
   Scheduler scheduler;
-  scheduler.realtime_kernel = [] { return true; };
+  scheduler.realtime_kernel = [] { return false; };
   scheduler.set_policy = [&](int policy, int priority)
   {
     asked.emplace_back(policy, priority);
@@ -852,7 +851,7 @@ TEST_F(HardwareRuntimeTest, a_plugin_thread_keeps_the_owner_cores_but_not_its_pr
   EXPECT_EQ(started->policy, SCHED_OTHER);
   EXPECT_EQ(CPU_COUNT(&started->cores), 1);
   EXPECT_TRUE(CPU_ISSET(core, &started->cores));
-  if (realtime_tools::has_realtime_kernel() && (owner_policy & ~SCHED_RESET_ON_FORK) == SCHED_FIFO)
+  if ((owner_policy & ~SCHED_RESET_ON_FORK) == SCHED_FIFO)
   {
     EXPECT_EQ(owner_policy, SCHED_FIFO | SCHED_RESET_ON_FORK);
   }

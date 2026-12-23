@@ -105,9 +105,8 @@ void HardwareRuntime::schedule_owner(int rt_priority, const Scheduler & schedule
       logger_, !pinned, "Could not pin the owner thread to its cores: %s", error.c_str());
   }
   owner_scheduling_ = schedule_fifo(owner_priority(params, rt_priority), scheduler);
-  // The supervisor logs once that the kernel is no realtime kernel
   RCLCPP_WARN_EXPRESSION(
-    logger_, scheduler.realtime_kernel() && !owner_scheduling_.problem.empty(),
+    logger_, !owner_scheduling_.problem.empty(),
     "Could not enable FIFO RT scheduling policy for the owner thread, %s",
     owner_scheduling_.problem.c_str());
 }
