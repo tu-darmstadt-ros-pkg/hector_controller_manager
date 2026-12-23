@@ -59,11 +59,7 @@ std::pair<int, int> scheduling_in_effect() noexcept
 Scheduling schedule_fifo(int priority, const Scheduler & scheduler)
 {
   Scheduling result;
-  if (!scheduler.realtime_kernel())
-  {
-    result.problem = "no realtime kernel";
-  }
-  else if (!scheduler.set_policy(SCHED_FIFO, priority))
+  if (!scheduler.set_policy(SCHED_FIFO, priority))
   {
     const int error = errno;
     result.problem = "the kernel refused SCHED_FIFO at priority " + std::to_string(priority) +

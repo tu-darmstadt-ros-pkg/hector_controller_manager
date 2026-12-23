@@ -69,7 +69,7 @@ the longest hardware call, so the hardware always gets its `on_deactivate`.
 |---|---|---|
 | `update_rate` | 100 Hz | Rate of the control loop |
 | `executor_threads` | 2 | Threads of the node's executor, ignored when the caller passes an executor |
-| `thread_priority` | 50 | SCHED_FIFO priority of the control loop on a realtime kernel, which only `ros2_control_node` applies, see the asynchronous owners below |
+| `thread_priority` | 50 | SCHED_FIFO priority of the control loop, also without a realtime kernel, which only `ros2_control_node` applies, see the asynchronous owners below |
 | `lock_memory` | true on a realtime kernel | Lock the memory of the process before the control loop starts, as upstream, which only `ros2_control_node` applies. A failure warns and the "Realtime Scheduling" diagnostic reports ERROR |
 | `cpu_affinity` | | One core or a list of cores of the control loop, as upstream, which only `ros2_control_node` applies. A refused core warns |
 | `default_timeout_ms` | 5000 | Deadline of requests that give no timeout, of fault handling and of the shutdown |
@@ -236,13 +236,13 @@ interface without a writer.
 
 The owner thread of an asynchronous component takes the `thread_priority` of its `<ros2_control>`
 tag and the `affinity`, `print_warnings` and `thread_priority` of
-`<properties><async .../></properties>`, where `thread_priority` overrides the tag's. On a
-realtime kernel it runs with SCHED_FIFO at that priority, or one below the control loop's
+`<properties><async .../></properties>`, where `thread_priority` overrides the tag's. It asks for
+SCHED_FIFO at that priority, also without a realtime kernel, or one below the control loop's
 `thread_priority` when the URDF sets none. The parser cannot tell an explicit 50 from none, so 50
 also runs one below the control loop, 89 for a control loop at 90. Without realtime privileges it
-only warns with the kernel's reason, as the control loop does. Off a realtime kernel the manager
-logs once at startup that the owners and the control loop of `ros2_control_node` run without
-realtime scheduling. Neither stops the manager, the diagnostics report it as an error. Threads a
+only warns with the kernel's reason, as the control loop does. That does not stop the manager,
+the diagnostics report it as an error. Off a realtime kernel the manager notes once at startup
+that it still asks for SCHED_FIFO. Threads a
 plugin starts on its owner, such as an executor, keep the owner's cores but run with SCHED_OTHER, so
 they cannot preempt a FIFO owner. Threads started on the control loop run with SCHED_OTHER too. An
 embedding process such as gz
@@ -305,8 +305,7 @@ response where the message has a field for it.
 The "Realtime Scheduling" diagnostic reports the policy and priority in effect of the control loop
 as `control_loop.scheduling` and of each asynchronous owner as `<component>.scheduling`, for
 example "SCHED_FIFO 49". While one of them runs without SCHED_FIFO its level is ERROR and its
-message names the thread and why, "no realtime kernel" or the kernel's refusal with its errno
-text, else it is OK. The manager keeps running either way. In an embedding process such as gz the
+message names the thread and why, the kernel's refusal with its errno text, else it is OK. The manager keeps running either way. In an embedding process such as gz the
 control loop is not the manager's, it is reported as "run by the embedding process, not reported"
 and only the owners count.
 

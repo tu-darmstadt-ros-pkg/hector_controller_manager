@@ -58,7 +58,8 @@ struct Scheduling
   std::string problem;
 };
 
-/// Asks for SCHED_FIFO at `priority` on a realtime kernel and reads back what is in effect.
+/// Asks for SCHED_FIFO at `priority` and reads back what is in effect. Also without a realtime
+/// kernel, where a fully preemptible kernel still runs FIFO threads ahead of everything else.
 Scheduling schedule_fifo(int priority, const Scheduler & scheduler);
 
 /// "SCHED_FIFO 49", followed by the problem if there is one.

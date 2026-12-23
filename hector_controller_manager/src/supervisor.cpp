@@ -185,10 +185,10 @@ Supervisor::Supervisor(
     {host_access_, inbox_, logger_, [this] { publish_status(); }, config_.update_rate,
      config_.default_timeout, rt_loop_.introspection_gate()})
 {
-  RCLCPP_WARN_EXPRESSION(
+  RCLCPP_INFO_EXPRESSION(
     logger_, !config_.scheduler.realtime_kernel(),
-    "No realtime kernel, the async owners and the control loop of ros2_control_node run without "
-    "realtime scheduling");
+    "No realtime kernel, the control loop and the async owners of ros2_control_node still ask for "
+    "SCHED_FIFO");
   host_access_->open(host_);
   publish_status();
   thread_ = std::thread([this] { run(); });
@@ -214,7 +214,7 @@ void Supervisor::schedule_control_loop()
   }
   auto scheduling = runtime::schedule_fifo(config_.thread_priority, config_.scheduler);
   RCLCPP_WARN_EXPRESSION(
-    logger_, config_.scheduler.realtime_kernel() && !scheduling.problem.empty(),
+    logger_, !scheduling.problem.empty(),
     "Could not enable FIFO RT scheduling policy for the control loop, %s",
     scheduling.problem.c_str());
   std::lock_guard<std::mutex> lock(scheduling_mutex_);

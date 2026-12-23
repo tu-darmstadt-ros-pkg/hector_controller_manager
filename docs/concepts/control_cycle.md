@@ -18,8 +18,9 @@ counts it in the `skipped_cycles` diagnostic.
 so the hardware never gets several writes at once. Deadlines, the hang check and the e-stop stay on
 the steady clock and keep working while a simulation is paused.
 
-On a realtime kernel the loop runs SCHED_FIFO at `thread_priority`. Without one, or without the
-privilege, hcm keeps running and the "Realtime Scheduling" diagnostic reports ERROR. On a realtime
+The loop asks for SCHED_FIFO at `thread_priority`, also without a realtime kernel, since a fully
+preemptible kernel (`preempt=full`) runs FIFO threads ahead of all others too. Without the
+privilege hcm keeps running and the "Realtime Scheduling" diagnostic reports ERROR. On a realtime
 kernel `ros2_control_node` also locks the memory of the process (`lock_memory`), so no page fault
 delays a cycle, and it pins the loop to `cpu_affinity` if set. A process that embeds the
 `ControllerManager` class, such as a simulator plugin, runs its own loop and calls `read`, `update`

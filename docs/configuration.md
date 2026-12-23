@@ -7,7 +7,7 @@ autostart, the per controller parameters when the controller is loaded.
 |---|---|---|
 | `update_rate` | 100 | Control loop rate in Hz, 1 to 65535 |
 | `executor_threads` | 2 | Threads of the node's executor, ignored when an embedding process passes its own |
-| `thread_priority` | 50 | SCHED_FIFO priority of the control loop on a realtime kernel. Async owners without a priority of their own run one below it |
+| `thread_priority` | 50 | SCHED_FIFO priority of the control loop, also without a realtime kernel. Async owners without a priority of their own run one below it |
 | `lock_memory` | true on a realtime kernel | `ros2_control_node` locks the memory of the process before its control loop starts, as upstream. A failure warns and the "Realtime Scheduling" diagnostic reports ERROR |
 | `cpu_affinity` | | One core or a list of cores the control loop of `ros2_control_node` runs on, as upstream. A refused core warns |
 | `use_sim_time` | false | Pace the loop on `/clock`, passed on to the controllers |

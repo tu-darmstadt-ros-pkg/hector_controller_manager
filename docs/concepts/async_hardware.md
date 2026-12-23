@@ -44,6 +44,6 @@ as mock hardware or a simulator.
 
 ## Scheduling
 
-On a realtime kernel the owner runs SCHED_FIFO at the `thread_priority` of `<async>`, else of the
+The owner asks for SCHED_FIFO at the `thread_priority` of `<async>`, else of the
 `<ros2_control>` tag. The parser cannot tell an explicit 50 from no value, so 50 runs one below the
 control loop. `affinity` pins the owner to cores.
